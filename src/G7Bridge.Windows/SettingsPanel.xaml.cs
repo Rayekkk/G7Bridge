@@ -14,6 +14,7 @@ namespace G7Bridge.Windows;
 public partial class SettingsPanel : System.Windows.Controls.UserControl
 {
     private static readonly int[] VibrationLevels=[0,25,50,75,100];
+    private static readonly string[] Languages=["","pl","en","nl"];
     private MainWindow? main;
     private bool preview,syncing,busy;
     private ReleaseInfo? release;
@@ -27,6 +28,12 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         Rumble.Content=L.Text("Test rumble (0.4 s)","Triltest (0,4 s)");
         RumbleResult.Text=L.Text("The test briefly vibrates both main motors.","De test laat beide hoofdmotoren kort trillen.");
         WindowHeading.Text=L.Text("Window and start-up","Venster en opstarten");
+        LanguageLabel.Text=L.Text("Language","Taal");
+        LanguageBox.Items.Add(L.Text("Windows language","Windows-taal"));
+        // Language names stay in their own language, so they read right in any interface.
+        LanguageBox.Items.Add("Polski");LanguageBox.Items.Add("English");LanguageBox.Items.Add("Nederlands");
+        RestartNote.Text=L.Text("The new language is used after the app restarts. Restarting briefly stops the bridge.","De nieuwe taal wordt gebruikt nadat de app opnieuw is gestart. Herstarten stopt de bridge kort.");
+        RestartButton.Content=L.Text("Restart now","Nu herstarten");
         AutostartBox.Content=L.Text("Start with Windows","Starten met Windows");
         AutostartNote.Text=L.Text("Starts G7 InputBridge in the tray when you sign in; the bridge connects as soon as you turn on the controller.","Start G7 InputBridge in het systeemvak bij het aanmelden; de bridge verbindt zodra je de controller aanzet.");
         HideWhenReady.Content=L.Text("Hide the window when the controller is ready","Venster verbergen zodra de controller klaar is");
@@ -57,6 +64,7 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         main=owner;preview=previewOnly;
         var preferences=AppPreferences.Load();
         CheckAtStart.IsChecked=preferences.CheckAtStart;HideWhenReady.IsChecked=preferences.HideWhenReady;MinimizeToTray.IsChecked=preferences.MinimizeToTray;
+        LanguageBox.SelectedIndex=Math.Max(0,Array.IndexOf(Languages,preferences.Language));
         if(preview){
             AutostartBox.IsChecked=true;Vibration.SelectedIndex=3;Vibration.IsEnabled=Rumble.IsEnabled=true;
             ShowRelease(new(new(1,1,0),"v1.1.0","G7InputBridge-1.1.0-Setup-x64.exe",UpdateCheck.ReleasesPage,null,UpdateCheck.ReleasesPage,""));
@@ -72,6 +80,14 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         CheckAtStart.Click+=(_,_)=>Update(p=>p.CheckAtStart=CheckAtStart.IsChecked==true);
         HideWhenReady.Click+=(_,_)=>Update(p=>p.HideWhenReady=HideWhenReady.IsChecked==true);
         MinimizeToTray.Click+=(_,_)=>Update(p=>p.MinimizeToTray=MinimizeToTray.IsChecked==true);
+        string started=preferences.Language;
+        LanguageBox.SelectionChanged+=(_,_)=>{
+            if(LanguageBox.SelectedIndex<0)return;
+            string chosen=Languages[LanguageBox.SelectedIndex];
+            Update(p=>p.Language=chosen);
+            RestartRow.Visibility=chosen==started?Visibility.Collapsed:Visibility.Visible;
+        };
+        RestartButton.Click+=(_,_)=>main.RestartApp();
         CheckNow.Click+=async(_,_)=>await CheckAsync();
         Install.Click+=async(_,_)=>await InstallAsync();
         Save.Click+=(_,_)=>main.Export(Owner);

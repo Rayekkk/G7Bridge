@@ -40,11 +40,16 @@ internal static class Program
                 return 1;
             }
         }
+        // The language chosen in Settings wins over the Windows display language.
+        if (AppPreferences.Load().Language is ("en" or "pl" or "nl") and var chosen)
+            UiLanguage.Initialize(CultureInfo.GetCultureInfo(chosen));
         // Only the non-interactive layout helper accepts a language override.
         bool trayOnly=args is [AutostartEntry.TrayArgument];
+        // --restart: started by the app itself (language change); waits for the old instance.
+        bool restart=args is ["--restart"];
         if (args is ["--render-ui", _, var language] && language is "en" or "nl" or "pl")
             UiLanguage.Initialize(CultureInfo.GetCultureInfo(language));
-        else if (args.Length!=0 && !trayOnly && args is not ["--render-ui", _]) return 2;
+        else if (args.Length!=0 && !trayOnly && !restart && args is not ["--render-ui", _]) return 2;
 
         ApplicationConfiguration.Initialize();
         // The tray menu follows the Windows light/dark setting like the WPF window.
@@ -60,7 +65,10 @@ internal static class Program
             TrayIcons.RenderSheet(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[1]))!,Path.GetFileNameWithoutExtension(args[1])+"-tray.png"));
             return 0;
         }
-        using var mutex=new Mutex(true,"Local\\G7InputBridge",out bool owner);
+        using var mutex=new Mutex(false,"Local\\G7InputBridge");
+        bool owner;
+        try { owner=mutex.WaitOne(restart?TimeSpan.FromSeconds(30):TimeSpan.Zero); }
+        catch (AbandonedMutexException) { owner=true; } // the previous instance ended without releasing it
         if (!owner)
         {
             // A sign-in start never brings an already running window forward.

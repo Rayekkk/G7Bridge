@@ -315,6 +315,12 @@ public partial class MainWindow : Window
         UpdateText.Text=string.Format(L.Text("G7 InputBridge {0} is available.","G7 InputBridge {0} is beschikbaar."),release.Version.ToString(3));
         UpdateBar.Visibility=Visibility.Visible;
     }
+    // Language change: the new instance waits for this one to release its mutex.
+    internal void RestartApp()
+    {
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!,"--restart"){UseShellExecute=false});
+        Close();
+    }
     // The installer refuses to run while this app holds its mutex, so start it and exit.
     internal void InstallAndExit(string installer)
     {

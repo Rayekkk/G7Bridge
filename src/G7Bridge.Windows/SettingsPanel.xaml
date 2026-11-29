@@ -49,6 +49,15 @@
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <TextBlock x:Name="WindowHeading" Style="{StaticResource Heading}"/>
+                        <DockPanel LastChildFill="False" Margin="0,0,0,12">
+                            <TextBlock x:Name="LanguageLabel" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,12,0"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <ComboBox x:Name="LanguageBox" DockPanel.Dock="Left" MinWidth="170"/>
+                        </DockPanel>
+                        <StackPanel x:Name="RestartRow" Visibility="Collapsed" Margin="0,0,0,12">
+                            <TextBlock x:Name="RestartNote" Style="{StaticResource Note}" Margin="0,0,0,6"/>
+                            <Button x:Name="RestartButton" HorizontalAlignment="Left" Padding="14,6"/>
+                        </StackPanel>
                         <CheckBox x:Name="AutostartBox"/>
                         <TextBlock x:Name="AutostartNote" Style="{StaticResource Note}"/>
                         <CheckBox x:Name="HideWhenReady" Margin="0,12,0,0"/>

@@ -1,8 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
-    <SupportedOSPlatformVersion>10.0.26100.0</SupportedOSPlatformVersion>
+    <!-- Plain net10.0-windows: no C# code uses WinRT, so the 25 MB Windows SDK projection is not shipped.
+         Windows 11 24H2 is still required by the installer (MinVersion) and the native GameInput adapter. -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- Only the interface languages; other framework resource languages are not needed. -->
+    <SatelliteResourceLanguages>en;pl;nl</SatelliteResourceLanguages>
     <UseWindowsForms>true</UseWindowsForms>
     <!-- WPF draws the window (Fluent theme); WinForms only provides the tray icon. -->
     <UseWPF>true</UseWPF>

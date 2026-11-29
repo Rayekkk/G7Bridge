@@ -67,6 +67,8 @@ internal sealed class AppPreferences
     // Off by default: the window stays open after the controller connects.
     public bool HideWhenReady {get;set;}
     public bool MinimizeToTray {get;set;}=true;
+    // "" follows the Windows display language; otherwise en, pl or nl.
+    public string Language {get;set;}="";
     private static string FilePath=>Path.Combine(SettingsStore.DirectoryPath,"preferences.json");
     internal static AppPreferences Load()
     {
