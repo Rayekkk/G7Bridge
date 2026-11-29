@@ -27,6 +27,8 @@ internal sealed class BridgeSession : IAsyncDisposable
     private string nativeInstanceId="";
     private Task steamCreation=Task.CompletedTask;
     public event Action<string>? Log;
+    // Vibration strength applied to the physical motors (0-100 %), set by the service.
+    public volatile int RumblePercent=100;
 
     public BridgeSettings Settings { get { lock(sync) return SettingsStore.Clone(settings); } set { ButtonLearning.Validate(value);lock(sync) settings=SettingsStore.Clone(value); } }
     public SessionStatus Status { get { lock(sync) return new(packets,telemetryPackets,latest,input.Snapshot(clock.ElapsedMilliseconds,settings),connected,steam is not null,steam?.HapticPackets??0,phase,gyroRequested); } }
@@ -123,7 +125,7 @@ internal sealed class BridgeSession : IAsyncDisposable
                     // An output failure drops only the virtual controller; the service recreates it.
                     try {steam?.Submit(current,unchecked((uint)(clock.Elapsed.Ticks/10)),latest);}
                     catch(Exception ex) when(ex is not OperationCanceledException) {failedOutput=steam;steam=null;outputError=ex.Message;}
-                    desiredRumble=current.HasTelemetry?(steam?.CurrentRumble??0):0;
+                    desiredRumble=current.HasTelemetry?ServiceCommands.ScaleRumble(steam?.CurrentRumble??0,RumblePercent):0;
                 }
                 if(failedOutput is not null) {
                     Log?.Invoke("Virtual output failed; closing it: "+outputError);

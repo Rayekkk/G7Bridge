@@ -22,7 +22,7 @@ internal sealed class SteamOutput : IDisposable
     {
         // Preflight prevents CreateController from silently installing a system driver.
         if(!HMContext.IsUsbipBackendAvailable)
-            throw new InvalidOperationException("The virtual USB driver is missing. Run the G7 Bridge installer.");
+            throw new InvalidOperationException("The virtual USB driver is missing. Run the G7 GyroLink installer.");
         context=new HMContext();
         try {
             context.LoadProfilesFromDirectory(SteamIdentity.PrepareProfile());

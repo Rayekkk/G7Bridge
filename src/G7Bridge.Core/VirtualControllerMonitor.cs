@@ -7,9 +7,9 @@ namespace G7Bridge.Core;
 
 public static class VirtualControllerIdentity
 {
-    public const string Key = "grimm-g7bridge-triton-v1";
+    public const string Key = "g7gyrolink-triton-v1";
     // HIDMaestro 1.9 DeviceIdentity: the low 48 bits of the first big-endian
-    // SHA-256 word. Keep the existing key so Steam profiles keep their identity.
+    // SHA-256 word. Changing the key gives Steam a new controller (new layouts).
     public static string UsbSerial { get; } = "HM" + Convert.ToHexString(
         SHA256.HashData(Encoding.UTF8.GetBytes("HIDMaestro.DeviceIdentity.v1\n" + Key)).AsSpan(2,6));
     public static bool Matches(ushort vendor, ushort product, ushort usagePage, int inputBytes, string? serial) =>

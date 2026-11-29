@@ -42,7 +42,7 @@ internal static class Program
         }
         // Only the non-interactive layout helper accepts a language override.
         bool trayOnly=args is [AutostartEntry.TrayArgument];
-        if (args is ["--render-ui", _, var language] && language is "en" or "nl")
+        if (args is ["--render-ui", _, var language] && language is "en" or "nl" or "pl")
             UiLanguage.Initialize(CultureInfo.GetCultureInfo(language));
         else if (args.Length!=0 && !trayOnly && args is not ["--render-ui", _]) return 2;
 
@@ -60,7 +60,7 @@ internal static class Program
             TrayIcons.RenderSheet(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[1]))!,Path.GetFileNameWithoutExtension(args[1])+"-tray.png"));
             return 0;
         }
-        using var mutex=new Mutex(true,"Local\\Grimm.G7Bridge",out bool owner);
+        using var mutex=new Mutex(true,"Local\\G7GyroLink",out bool owner);
         if (!owner)
         {
             // A sign-in start never brings an already running window forward.
@@ -68,7 +68,7 @@ internal static class Program
             try { using var show=EventWaitHandle.OpenExisting(MainWindow.ShowSignal); show.Set(); return 0; }
             catch (WaitHandleCannotBeOpenedException)
             {
-                MessageBox.Show(UiLanguage.Text("G7 Bridge is already in the system tray.","G7 Bridge staat al in het systeemvak."),"G7 Bridge");
+                MessageBox.Show(UiLanguage.Text("G7 GyroLink is already in the system tray.","G7 GyroLink staat al in het systeemvak."),"G7 GyroLink");
                 return 1;
             }
         }

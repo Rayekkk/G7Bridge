@@ -23,7 +23,7 @@ $version = [string]$properties.Project.PropertyGroup.Version
 $package = Join-Path $projectRoot 'artifacts\package'
 & $CompilerPath ('/DAppVersion='+$version) ('/DPackageDir='+$package) (Join-Path $projectRoot 'installer\G7Bridge.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
-$installer = Join-Path $projectRoot ('artifacts\installer\G7Bridge-'+$version+'-Setup-x64.exe')
+$installer = Join-Path $projectRoot ('artifacts\installer\G7GyroLink-'+$version+'-Setup-x64.exe')
 $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
 ($hash+'  '+[IO.Path]::GetFileName($installer)) | Set-Content -LiteralPath (Join-Path ([IO.Path]::GetDirectoryName($installer)) 'SHA256SUMS.txt') -Encoding ascii
 Write-Output ('Installer: '+$installer)

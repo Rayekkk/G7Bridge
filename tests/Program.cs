@@ -115,10 +115,10 @@ var tests = new (string Name, Action Body)[] {
         Equal((byte?)null,alerts.Observe(19,false));
     }),
     ("Autostart command quotes the installed path and starts in the tray",()=>{
-        Equal("\"C:\\Program Files\\Grimm\\G7Bridge\\G7Bridge.exe\" --tray",AutostartEntry.Command(@"C:\Program Files\Grimm\G7Bridge\G7Bridge.exe"));
+        Equal("\"C:\\Program Files\\G7 GyroLink\\G7GyroLink.exe\" --tray",AutostartEntry.Command(@"C:\Program Files\G7 GyroLink\G7GyroLink.exe"));
     }),
     ("Autostart is enabled only for this executable and when Windows has not disabled it",()=>{
-        string exe=@"C:\Program Files\Grimm\G7Bridge\G7Bridge.exe",command=AutostartEntry.Command(exe);
+        string exe=@"C:\Program Files\G7 GyroLink\G7GyroLink.exe",command=AutostartEntry.Command(exe);
         True(AutostartEntry.IsEnabled(command,exe,null));
         True(AutostartEntry.IsEnabled(command.ToLowerInvariant(),exe,[2,0,0,0,0,0,0,0,0,0,0,0]));
         True(!AutostartEntry.IsEnabled(null,exe,null));
@@ -134,11 +134,11 @@ var tests = new (string Name, Action Body)[] {
         Equal(TrayKind.Attention,TrayView.From(true,true,false,"output",null,false).Kind);
         var active=TrayView.From(true,true,true,"",64,false);
         Equal(TrayKind.Active,active.Kind);Equal((byte?)64,active.Battery);
-        Equal("G7 Bridge — active · battery 64%",active.Tooltip);
-        Equal("G7 Bridge — active · charging 64%",TrayView.From(true,true,true,"",64,true).Tooltip);
-        Equal("G7 Bridge — waiting for the controller",TrayView.From(true,true,false,"",null,false).Tooltip);
-        Equal("G7 Bridge — off",TrayView.From(false,false,false,"",null,false).Tooltip);
-        Equal("G7 Bridge — attention needed",TrayView.From(true,true,false,"driver",null,false).Tooltip);
+        Equal("G7 GyroLink — active · battery 64%",active.Tooltip);
+        Equal("G7 GyroLink — active · charging 64%",TrayView.From(true,true,true,"",64,true).Tooltip);
+        Equal("G7 GyroLink — waiting for the controller",TrayView.From(true,true,false,"",null,false).Tooltip);
+        Equal("G7 GyroLink — off",TrayView.From(false,false,false,"",null,false).Tooltip);
+        Equal("G7 GyroLink — attention needed",TrayView.From(true,true,false,"driver",null,false).Tooltip);
         True(TrayView.From(true,true,true,"",100,true).Tooltip.Length<=127);
     }),
     ("Captured partial LT uses its physical position instead of the saturated processed field",()=>{
@@ -181,12 +181,12 @@ var tests = new (string Name, Action Body)[] {
         var pad=state.Snapshot(1,new()).Pad;True(pad.LT>32000 && pad.LT<33000);True(pad.RT>16000 && pad.RT<17000);
     }),
     ("Monitor targets only the bridge serial, never a physical or unrelated Steam Controller",()=>{
-        Equal("HM5AB6FC945E5A",VirtualControllerIdentity.UsbSerial);
-        True(VirtualControllerIdentity.Matches(0x28DE,0x1302,0xFF00,54,"HM5AB6FC945E5A"));
+        Equal("HM479B4BCD15AE",VirtualControllerIdentity.UsbSerial);
+        True(VirtualControllerIdentity.Matches(0x28DE,0x1302,0xFF00,54,"HM479B4BCD15AE"));
         True(!VirtualControllerIdentity.Matches(0x28DE,0x1302,0xFF00,54,"FXA996020001"));
-        True(!VirtualControllerIdentity.Matches(0x3537,0x106B,0xFF00,54,"HM5AB6FC945E5A"));
-        True(!VirtualControllerIdentity.Matches(0x28DE,0x1302,1,54,"HM5AB6FC945E5A"));
-        True(!VirtualControllerIdentity.Matches(0x28DE,0x1302,0xFF00,64,"HM5AB6FC945E5A"));
+        True(!VirtualControllerIdentity.Matches(0x3537,0x106B,0xFF00,54,"HM479B4BCD15AE"));
+        True(!VirtualControllerIdentity.Matches(0x28DE,0x1302,1,54,"HM479B4BCD15AE"));
+        True(!VirtualControllerIdentity.Matches(0x28DE,0x1302,0xFF00,64,"HM479B4BCD15AE"));
         True(!VirtualControllerIdentity.Matches(0x28DE,0x1302,0xFF00,54,null));
     }),
     ("Readback decodes independent extra buttons and signed axes from a Windows Triton report",()=>{
@@ -261,7 +261,7 @@ var tests = new (string Name, Action Body)[] {
         Equal("en",UiLanguage.Select(null));
     }),
     ("Service ownership compares the complete fixed executable command",()=>{
-        const string exe=@"C:\Program Files\Grimm\G7Bridge\G7Bridge.exe";
+        const string exe=@"C:\Program Files\G7 GyroLink\G7GyroLink.exe";
         True(InstallationPolicy.OwnsService($"\"{exe}\" --service",exe));
         True(InstallationPolicy.OwnsService($"\"{exe.ToUpperInvariant()}\" --service",exe));
         foreach(var foreign in new[]{"other.exe --service",$"\"{exe}\" --service --extra",$"\"{exe}.other\" --service",exe})
@@ -330,7 +330,7 @@ var tests = new (string Name, Action Body)[] {
         Equal("0x28DE",result.RootElement.GetProperty("vid").GetString());Equal("0x1302",result.RootElement.GetProperty("pid").GetString());
         Equal("submit",result.RootElement.GetProperty("extendedReport").GetProperty("send").GetString());
         Equal(4,result.RootElement.GetProperty("extendedReport").GetProperty("idleFrameIntervalMs").GetInt32());
-        Equal("HM5AB6FC945E5A",VirtualControllerIdentity.UsbSerial);
+        Equal("HM479B4BCD15AE",VirtualControllerIdentity.UsbSerial);
     }),
     ("Virtual Steam identity updates only the compatibility timestamp and preserves other attributes",()=>{
         const string json="{\"featureStubs\":{\"reports\":[{\"id\":\"0x83\",\"data\":\"018319010213000002000000000a2ef9d2680457d0186a0948000000\"}]}}";
@@ -373,7 +373,7 @@ var tests = new (string Name, Action Body)[] {
     }),
     ("Actual missing or incompatible GameInput runtime gets an installation hint", () => {
         foreach(uint code in new uint[]{0x80004002,0x8007007E,0x8007007F})
-            True(GameInputErrors.RecoveryHint(unchecked((int)code),runtimeOperation:true).Contains("Reinstall G7 Bridge",StringComparison.Ordinal));
+            True(GameInputErrors.RecoveryHint(unchecked((int)code),runtimeOperation:true).Contains("Reinstall G7 GyroLink",StringComparison.Ordinal));
     }),
     ("Native and Win32 disconnect errors are recognized without treating a lookup miss as unplugging", () => {
         True(GameInputErrors.IsDisconnected(unchecked((int)0x838A0001)));
@@ -597,6 +597,46 @@ var tests = new (string Name, Action Body)[] {
         var bindings=new Dictionary<PadButtons,BitBinding>{{PadButtons.L4,new(57,8,true)}};
         Equal(PadButtons.L4,ButtonLearning.Apply(p,bindings)); p[57]=0;
         Equal(PadButtons.None,ButtonLearning.Apply(p,bindings));
+    }),
+    ("Holding View + Menu for 2 s toggles once and must be released before the next toggle", () => {
+        var combo=new HoldCombo(PadButtons.View|PadButtons.Menu,2000);
+        var both=PadButtons.View|PadButtons.Menu;
+        True(!combo.Observe(both,0));True(!combo.Observe(both,1999));True(combo.Observe(both,2000));
+        True(!combo.Observe(both,6000));                      // a long hold fires only once
+        True(!combo.Observe(PadButtons.View,6100));             // one button alone resets it
+        True(!combo.Observe(both,6200));True(combo.Observe(both|PadButtons.A,8200));
+    }),
+    ("Vibration commands map to 0-100 % and scale both motors", () => {
+        Equal(140,ServiceCommands.RumbleCommand(0));Equal(150,ServiceCommands.RumbleCommand(100));Equal(145,ServiceCommands.RumbleCommand(50));
+        Equal<int?>(50,ServiceCommands.RumblePercent(145));Equal<int?>(null,ServiceCommands.RumblePercent(ServiceCommands.Pause));Equal<int?>(null,ServiceCommands.RumblePercent(151));
+        Equal(0x7FFF4000u,ServiceCommands.ScaleRumble(0xFFFF8000u,50));
+        Equal(0u,ServiceCommands.ScaleRumble(0xFFFFFFFFu,0));Equal(0xFFFFFFFFu,ServiceCommands.ScaleRumble(0xFFFFFFFFu,100));
+    }),
+    ("A paused bridge shows its own tray state", () => {
+        var paused=TrayView.From(true,true,false,"",80,false,paused:true);
+        Equal(TrayKind.Paused,paused.Kind);Equal("G7 GyroLink — paused",paused.Tooltip);
+        Equal(TrayKind.Off,TrayView.From(false,false,false,"",null,false,paused:true).Kind);
+    }),
+    ("Polish follows the Windows display language and falls back to English", () => {
+        try {
+            UiLanguage.Initialize(CultureInfo.GetCultureInfo("pl-PL"));
+            Equal("Włącz",UiLanguage.Text("Turn on","Aanzetten"));
+            Equal("Untranslated text",UiLanguage.Text("Untranslated text","Niet vertaald"));
+            UiLanguage.Initialize(CultureInfo.GetCultureInfo("nl-BE"));
+            Equal("Aanzetten",UiLanguage.Text("Turn on","Aanzetten"));
+        } finally { UiLanguage.Initialize(CultureInfo.InvariantCulture); }
+    }),
+    ("Every interface text in the sources has a Polish translation", () => {
+        var root=new DirectoryInfo(AppContext.BaseDirectory);
+        while(root is not null && !Directory.Exists(Path.Combine(root.FullName,"src","G7Bridge.Core")))root=root.Parent;
+        True(root is not null);
+        var call=new System.Text.RegularExpressions.Regex(@"(?:\bL|UiLanguage)\.Text\(""((?:[^""\\]|\\.)*)""");
+        string[] skip=["MainForm.cs","ControllerProbeForm.cs"];
+        var missing=Directory.EnumerateFiles(Path.Combine(root!.FullName,"src"),"*.cs",SearchOption.AllDirectories)
+            .Where(f=>!skip.Contains(Path.GetFileName(f)))
+            .SelectMany(f=>call.Matches(File.ReadAllText(f)).Select(m=>System.Text.RegularExpressions.Regex.Unescape(m.Groups[1].Value)))
+            .Where(english=>!PolishText.Strings.ContainsKey(english)).Distinct().ToArray();
+        if(missing.Length!=0)throw new Exception("Missing Polish text: "+string.Join(" | ",missing));
     }),
     ("Gyro conversion removes bias, uses physical scales and clamps", () => {
         var s=new BridgeSettings { GyroCountsPerDps=16, GyroBias=[16,0,0] };

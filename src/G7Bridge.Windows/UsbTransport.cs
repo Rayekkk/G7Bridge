@@ -16,7 +16,7 @@ internal sealed class UsbTransport : IControllerTransport
         if(result<0) {
             string nativeError=Marshal.PtrToStringAnsi(Native.libusb_error_name(result))??"onbekend";
             Native.libusb_exit(ctx);
-            throw new IOException($"UsbDk ontbreekt of kon niet worden geladen ({nativeError}, {result}). Installeer UsbDk via de knop in G7 Bridge. De Xbox-driver wordt niet vervangen.");
+            throw new IOException($"UsbDk ontbreekt of kon niet worden geladen ({nativeError}, {result}). Installeer UsbDk via de knop in G7 GyroLink. De Xbox-driver wordt niet vervangen.");
         }
         return ctx;
     }

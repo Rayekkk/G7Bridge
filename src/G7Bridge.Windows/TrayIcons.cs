@@ -32,7 +32,7 @@ internal static class TrayIcons
         g.SmoothingMode=SmoothingMode.AntiAlias;g.PixelOffsetMode=PixelOffsetMode.HighQuality;
         var color=view.Kind switch {
             TrayKind.Active=>view.Battery is <=20 && !view.Charging?Low:Active,
-            TrayKind.Attention=>Attention,TrayKind.Off=>Off,_=>Waiting
+            TrayKind.Attention=>Attention,TrayKind.Off or TrayKind.Paused=>Off,_=>Waiting
         };
         float unit=size/16f,stroke=Math.Max(1.25f,1.5f*unit);
         var body=new RectangleF(unit+stroke/2,4*unit+stroke/2,12.5f*unit-stroke,8*unit-stroke);

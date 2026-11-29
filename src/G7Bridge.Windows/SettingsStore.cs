@@ -6,7 +6,7 @@ namespace G7Bridge.Windows;
 
 internal static class SettingsStore
 {
-    public static string DirectoryPath=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"G7Bridge");
+    public static string DirectoryPath=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"G7GyroLink");
     public static string FilePath=>Path.Combine(DirectoryPath,"settings.json");
     private static readonly JsonSerializerOptions json=new() { WriteIndented=true,Converters={new JsonStringEnumConverter()} };
     public static BridgeSettings Load()

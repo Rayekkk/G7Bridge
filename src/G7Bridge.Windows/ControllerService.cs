@@ -11,6 +11,7 @@ internal sealed class ServiceConfiguration
     public string OwnerSid {get;set;}="";
     public string PreferredLocation {get;set;}="";
     public bool InputOnly {get;set;}=true;
+    public int RumblePercent {get;set;}=100;
 }
 
 internal sealed class ServiceSnapshot
@@ -38,19 +39,25 @@ internal sealed class ServiceSnapshot
     public bool SystemAccount {get;set;}
     public int SessionId {get;set;}
     public bool DeveloperMode {get;set;}
+    public bool Paused {get;set;}
+    public int RumblePercent {get;set;}=100;
     public string[] Log {get;set;}=[];
 }
 
 internal static class ServiceFiles
 {
-    internal const string Name="GrimmG7Bridge";
-    internal static string DirectoryPath=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"G7Bridge");
+    internal const string Name="G7GyroLink";
+    internal static string DirectoryPath=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"G7GyroLink");
     internal static string StatusPath=>Path.Combine(DirectoryPath,"status.json");
     internal static string ConfigurationPath=>Path.Combine(DirectoryPath,"service.json");
     private static readonly object sync=new();
     private static readonly Queue<string> lines=new();
     private static long lastWrite;
     private static string lastPhase="";
+    internal static void SaveConfiguration(ServiceConfiguration config)
+    {
+        File.WriteAllText(ConfigurationPath+".new",JsonSerializer.Serialize(config));File.Move(ConfigurationPath+".new",ConfigurationPath,true);
+    }
     internal static ServiceConfiguration Configuration()=>JsonSerializer.Deserialize<ServiceConfiguration>(File.ReadAllText(ConfigurationPath))??throw new IOException("Service configuration is missing.");
     internal static void Log(string message)
     {
@@ -94,12 +101,29 @@ internal sealed class ControllerService : ServiceBase
         if(worker is not null && !worker.Wait(12_000))ServiceFiles.Log("Shutdown exceeded the timeout.");
     }
     protected override void OnShutdown()=>OnStop();
+    // Pause hands the physical controller back to games without stopping the service;
+    // set from the tray app (user-defined service controls) or the View + Menu hold.
+    private static volatile bool paused;
+    private static volatile int rumblePercent=100;
+    protected override void OnCustomCommand(int command)
+    {
+        if(command==ServiceCommands.Pause){paused=true;ServiceFiles.Log("Paused from the app.");}
+        else if(command==ServiceCommands.Resume){paused=false;ServiceFiles.Log("Resumed from the app.");}
+        else if(ServiceCommands.RumblePercent(command) is int percent) {
+            rumblePercent=percent;
+            try {var config=ServiceFiles.Configuration();config.RumblePercent=percent;ServiceFiles.SaveConfiguration(config);}
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {ServiceFiles.Log("Vibration strength not saved: "+ex.Message);}
+        }
+    }
 
     private static bool NexusRunning()
     {
-        var found=Process.GetProcessesByName("HJC.GameSir.Nexus2_0");
-        foreach(var p in found)p.Dispose();
-        return found.Length!=0;
+        // Nexus 2 runs as HJC.GameSir.Nexus2_0; match later versions by name too.
+        var all=Process.GetProcesses();
+        bool found=all.Any(p=>p.ProcessName.StartsWith("HJC.GameSir",StringComparison.OrdinalIgnoreCase) ||
+            (p.ProcessName.Contains("GameSir",StringComparison.OrdinalIgnoreCase) && p.ProcessName.Contains("Nexus",StringComparison.OrdinalIgnoreCase)));
+        foreach(var p in all)p.Dispose();
+        return found;
     }
 
     private static async Task Run(CancellationToken stop)
@@ -128,14 +152,17 @@ internal sealed class ControllerService : ServiceBase
         try {
             var config=ServiceFiles.Configuration();
             _=new SecurityIdentifier(config.OwnerSid);
+            rumblePercent=Math.Clamp(config.RumblePercent,0,100);paused=false;
+            var combo=new HoldCombo(PadButtons.View|PadButtons.Menu,2000);
             PhysicalHideLease.Recover();
             while(!stop.IsCancellationRequested) {
                 state.Connected=state.TelemetryFresh=state.VirtualController=false;state.Battery=null;state.Charging=false;state.Attention="";
+                state.Paused=paused;state.RumblePercent=rumblePercent;
                 try {
                     if(!config.InputOnly) {
                         try {
                             PhysicalHideLease.CheckAvailable();
-                            if(!HIDMaestro.HMContext.IsUsbipBackendAvailable)throw new IOException("The virtual USB driver is missing. Complete G7 Bridge setup.");
+                            if(!HIDMaestro.HMContext.IsUsbipBackendAvailable)throw new IOException("The virtual USB driver is missing. Complete G7 GyroLink setup.");
                         } catch(Exception ex) {ReleaseHiding();state.Phase=ex.Message;state.Attention="driver";ServiceFiles.Publish(state);await Task.Delay(2000,stop);continue;}
                     }
                     if(NexusRunning()) {
@@ -153,8 +180,8 @@ internal sealed class ControllerService : ServiceBase
                     var action=gate.Next(present,Environment.TickCount64);
                     if(!present)lastError="";
                     if(receivers.Length==1)state.Location=receivers[0].Location;
-                    if(!gate.HoldHiding)ReleaseHiding();
-                    else if(receivers.Length==1 && !config.InputOnly)hiding??=PhysicalHideLease.BeforeConnection(receivers[0].Location);
+                    if(!gate.HoldHiding || paused)ReleaseHiding();
+                    else if(receivers.Length==1 && !config.InputOnly && !paused)hiding??=PhysicalHideLease.BeforeConnection(receivers[0].Location);
                     if(action!=GateAction.Start) {
                         state.Attention=gate.Released?"connection":"";
                         state.Phase=gate.Released?"Connection failed three times; the physical controller works normally until it reconnects":"Waiting for the GameSir G7 Pro";
@@ -187,6 +214,11 @@ internal sealed class ControllerService : ServiceBase
                                 }
                                 var s=session.Status;
                                 if(s.TelemetryPackets>0)received=true;
+                                session.RumblePercent=rumblePercent;
+                                if(s.Input.HasTelemetry && combo.Observe(s.Input.Pad.Buttons,started.ElapsedMilliseconds)) {
+                                    paused=!paused;ServiceFiles.Log(paused?"Paused with View + Menu.":"Resumed with View + Menu.");
+                                }
+                                state.Paused=paused;state.RumblePercent=rumblePercent;
                                 if(s.Connected && !requested && device.ProductId==0x100A) {session.RequestGyro();requested=true;}
                                 state.Phase=s.Phase;state.Connected=s.Connected;state.TelemetryFresh=s.Input.HasTelemetry;
                                 state.TelemetryPackets=s.TelemetryPackets;state.VirtualController=s.SteamActive;
@@ -197,7 +229,13 @@ internal sealed class ControllerService : ServiceBase
                                 state.Buttons=s.Input.Pad.Buttons.ToString();
                                 var p=s.Input.Pad;state.Axes=$"L {p.LX},{p.LY} R {p.RX},{p.RY} T {p.LT},{p.RT}";
                                 var m=s.Telemetry;state.Motion=m is null?"":$"G {m.GX},{m.GY},{m.GZ} A {m.AX},{m.AY},{m.AZ}";
-                                if(s.Input.HasTelemetry) {
+                                if(paused) {
+                                    // Pass-through: no virtual controller and no hiding, so games see the physical pad.
+                                    if(s.SteamActive)session.StopSteam();
+                                    if(hiding is not null){ReleaseHiding();state.HiddenInstance="";}
+                                    state.Attention="";state.Phase="Paused — the physical controller is available to games";
+                                    nextOutputAttempt=0;
+                                } else if(s.Input.HasTelemetry) {
                                     if(config.InputOnly)state.Phase="Background input active (service probe)";
                                     else if(s.SteamActive)state.Phase="Active — GameSir to Steam Controller";
                                     else if(started.ElapsedMilliseconds>=nextOutputAttempt) {

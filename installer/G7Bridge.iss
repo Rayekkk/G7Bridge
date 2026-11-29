@@ -1,67 +1,92 @@
 #ifndef AppVersion
-  #define AppVersion "1.3.0-rc.2"
+  #define AppVersion "1.0.0"
 #endif
 #ifndef PackageDir
   #define PackageDir "..\artifacts\package"
 #endif
+#define AppName "G7 GyroLink"
+#define AppExe "G7GyroLink.exe"
+#define AppMutexName "Local\G7GyroLink"
+; Identity of the earlier "G7 Bridge" builds this installer replaces.
+#define LegacyAppId "{EE3C8A87-8DA9-4A19-8382-716F559B6587}_is1"
+#define LegacyMutex "Local\Grimm.G7Bridge"
 
 [Setup]
-AppId={{EE3C8A87-8DA9-4A19-8382-716F559B6587}
-AppName=G7 Bridge
+AppId={{2A7E4F6F-CFB1-4497-AA34-E41BBD362FC1}
+AppName={#AppName}
 AppVersion={#AppVersion}
-AppPublisher=G7 Bridge contributors
-AppPublisherURL=https://github.com/link007113/G7Bridge
-AppSupportURL=https://github.com/link007113/G7Bridge/issues
-AppUpdatesURL=https://github.com/link007113/G7Bridge/releases
+AppPublisher=Rayekkk
+AppPublisherURL=https://github.com/Rayekkk/G7Bridge
+AppSupportURL=https://github.com/Rayekkk/G7Bridge/issues
+AppUpdatesURL=https://github.com/Rayekkk/G7Bridge/releases
 LicenseFile=..\vendor\licenses\GameInput-LICENSE.txt
-DefaultDirName={autopf}\Grimm\G7Bridge
+DefaultDirName={autopf}\{#AppName}
 UsePreviousAppDir=no
 DisableDirPage=yes
 DisableProgramGroupPage=yes
-DefaultGroupName=G7 Bridge
+DefaultGroupName={#AppName}
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0.26100
 PrivilegesRequired=admin
 OutputDir=..\artifacts\installer
-OutputBaseFilename=G7Bridge-{#AppVersion}-Setup-x64
+OutputBaseFilename=G7GyroLink-{#AppVersion}-Setup-x64
+SetupIconFile=..\assets\G7GyroLink.ico
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-UninstallDisplayIcon={app}\G7Bridge.exe
-AppMutex=Local\Grimm.G7Bridge
+UninstallDisplayIcon={app}\{#AppExe}
+UninstallDisplayName={#AppName}
+AppMutex={#AppMutexName}
 CloseApplications=yes
 RestartApplications=no
 SetupLogging=yes
 ShowLanguageDialog=no
 LanguageDetectionMethod=uilanguage
 UsePreviousLanguage=no
-VersionInfoVersion=1.2.0.0
-VersionInfoProductName=G7 Bridge
-VersionInfoDescription=G7 Bridge Setup
+VersionInfoVersion=1.0.0.0
+VersionInfoCompany=Rayekkk
+VersionInfoProductName={#AppName}
+VersionInfoDescription={#AppName} Setup
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "polish"; MessagesFile: "compiler:Languages\Polish.isl"
 Name: "dutch"; MessagesFile: "compiler:Languages\Dutch.isl"
 
 [CustomMessages]
 english.DesktopShortcut=Create a desktop shortcut
+polish.DesktopShortcut=Utwórz skrót na pulpicie
 dutch.DesktopShortcut=Een snelkoppeling op het bureaublad maken
-english.Launch=Open G7 Bridge
-dutch.Launch=G7 Bridge openen
-english.Components=Installs G7 Bridge, its controller service, and required HidHide / USB virtual-controller drivers. A driver installation may briefly reconnect USB devices. Restart Windows if requested. No firmware updates or Windows Developer Mode are needed.
-dutch.Components=Installeert G7 Bridge, de controllerdienst en de benodigde HidHide-/virtuele USB-controllerdrivers. Bij driverinstallatie kunnen USB-apparaten kort opnieuw verbinden. Herstart Windows als daarom wordt gevraagd. Firmwareupdates en Windows-ontwikkelaarsmodus zijn niet nodig.
+english.Launch=Open {#AppName}
+polish.Launch=Uruchom {#AppName}
+dutch.Launch={#AppName} openen
+english.Components=Installs {#AppName}, its controller service, and required HidHide / USB virtual-controller drivers. A driver installation may briefly reconnect USB devices. Restart Windows if requested. No firmware updates or Windows Developer Mode are needed.
+polish.Components=Instaluje {#AppName}, jego usługę kontrolera oraz wymagane sterowniki HidHide i wirtualnego kontrolera USB. Podczas instalacji sterowników urządzenia USB mogą się na chwilę rozłączyć. Uruchom ponownie Windows, jeśli pojawi się taka prośba. Aktualizacje firmware ani tryb dewelopera nie są potrzebne.
+dutch.Components=Installeert {#AppName}, de controllerdienst en de benodigde HidHide-/virtuele USB-controllerdrivers. Bij driverinstallatie kunnen USB-apparaten kort opnieuw verbinden. Herstart Windows als daarom wordt gevraagd. Firmwareupdates en Windows-ontwikkelaarsmodus zijn niet nodig.
 english.Preparing=Preparing the controller service...
+polish.Preparing=Przygotowywanie usługi kontrolera...
 dutch.Preparing=De controllerdienst voorbereiden...
-english.Configuring=Installing controller drivers and configuring G7 Bridge. This may take a few minutes...
-dutch.Configuring=Controllerdrivers installeren en G7 Bridge instellen. Dit kan enkele minuten duren...
-english.Failed=G7 Bridge setup could not complete (code %1). See %2 for details. Restart Windows if a driver installation is pending, then run this installer again.
-dutch.Failed=De installatie van G7 Bridge kon niet worden voltooid (code %1). Zie %2 voor details. Herstart Windows als een driverinstallatie nog niet voltooid is en voer deze installer opnieuw uit.
-english.FixedPath=G7 Bridge must be installed in its default Program Files folder.
-dutch.FixedPath=G7 Bridge moet in de standaardmap onder Program Files worden geinstalleerd.
-english.CloseFirst=Exit G7 Bridge from its system tray menu before continuing.
-dutch.CloseFirst=Sluit G7 Bridge via het systeemvakmenu voordat je verdergaat.
+english.Configuring=Installing controller drivers and configuring {#AppName}. This may take a few minutes...
+polish.Configuring=Instalowanie sterowników i konfigurowanie {#AppName}. To może potrwać kilka minut...
+dutch.Configuring=Controllerdrivers installeren en {#AppName} instellen. Dit kan enkele minuten duren...
+english.Failed={#AppName} setup could not complete (code %1). See %2 for details. Restart Windows if a driver installation is pending, then run this installer again.
+polish.Failed=Nie udało się dokończyć instalacji {#AppName} (kod %1). Szczegóły: %2. Jeśli instalacja sterownika czeka na restart, uruchom ponownie Windows i jeszcze raz ten instalator.
+dutch.Failed=De installatie van {#AppName} kon niet worden voltooid (code %1). Zie %2 voor details. Herstart Windows als een driverinstallatie nog niet voltooid is en voer deze installer opnieuw uit.
+english.FixedPath={#AppName} must be installed in its default Program Files folder.
+polish.FixedPath={#AppName} musi być zainstalowany w domyślnym folderze Program Files.
+dutch.FixedPath={#AppName} moet in de standaardmap onder Program Files worden geinstalleerd.
+english.CloseFirst=Exit {#AppName} from its system tray menu before continuing.
+polish.CloseFirst=Zamknij {#AppName} z menu w zasobniku systemowym, zanim przejdziesz dalej.
+dutch.CloseFirst=Sluit {#AppName} via het systeemvakmenu voordat je verdergaat.
+english.CloseLegacy=Exit the earlier G7 Bridge from its system tray menu first; it is removed and replaced by {#AppName}.
+polish.CloseLegacy=Najpierw zamknij wcześniejszy G7 Bridge z menu w zasobniku; zostanie usunięty i zastąpiony przez {#AppName}.
+dutch.CloseLegacy=Sluit eerst de eerdere G7 Bridge via het systeemvakmenu; die wordt verwijderd en vervangen door {#AppName}.
+english.LegacyFailed=The earlier G7 Bridge could not be removed (code %1). Uninstall it from Windows Settings, then run this installer again.
+polish.LegacyFailed=Nie udało się usunąć wcześniejszego G7 Bridge (kod %1). Odinstaluj go w Ustawieniach Windows i uruchom ten instalator ponownie.
+dutch.LegacyFailed=De eerdere G7 Bridge kon niet worden verwijderd (code %1). Verwijder die via Windows-instellingen en voer deze installer opnieuw uit.
 english.RemovalFailed=The controller service or its device-hiding rules could not be removed. Files have been kept. See %1.
+polish.RemovalFailed=Nie udało się usunąć usługi kontrolera albo jej reguł ukrywania urządzeń. Pliki zostały zachowane. Zobacz %1.
 dutch.RemovalFailed=De controllerdienst of de eigen verbergregels konden niet worden verwijderd. De bestanden zijn behouden. Zie %1.
 
 [Tasks]
@@ -71,11 +96,11 @@ Name: "desktopicon"; Description: "{cm:DesktopShortcut}"
 Source: "{#PackageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{commonprograms}\G7 Bridge\G7 Bridge"; Filename: "{app}\G7Bridge.exe"; WorkingDir: "{app}"
-Name: "{commondesktop}\G7 Bridge"; Filename: "{app}\G7Bridge.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{commonprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
+Name: "{commondesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\G7Bridge.exe"; Description: "{cm:Launch}"; Flags: postinstall nowait skipifsilent runasoriginaluser; Check: CanLaunch
+Filename: "{app}\{#AppExe}"; Description: "{cm:Launch}"; Flags: postinstall nowait skipifsilent runasoriginaluser; Check: CanLaunch
 
 [Code]
 var
@@ -84,12 +109,43 @@ var
 
 function ErrorLog: String;
 begin
-  Result := ExpandConstant('{commonappdata}\G7Bridge\setup-error.txt');
+  Result := ExpandConstant('{commonappdata}\G7GyroLink\setup-error.txt');
 end;
 
 function CanLaunch: Boolean;
 begin
   Result := not DriverRestartRequired;
+end;
+
+// The earlier G7 Bridge used another service, folder and hiding record. Its own
+// uninstaller stops that service and removes its HidHide rule before we install.
+function RemoveLegacy: String;
+var
+  Command: String;
+  Code, I: Integer;
+begin
+  Result := '';
+  if not RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#LegacyAppId}', 'UninstallString', Command) then Exit;
+  if CheckForMutexes('{#LegacyMutex}') then
+  begin
+    Result := CustomMessage('CloseLegacy');
+    Exit;
+  end;
+  if not Exec(RemoveQuotes(Command), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+  begin
+    Result := FmtMessage(CustomMessage('LegacyFailed'), [IntToStr(Code)]);
+    Exit;
+  end;
+  // An Inno uninstaller relaunches itself from a temporary copy and returns at once;
+  // wait until it has really finished (its uninstall key disappears).
+  for I := 0 to 120 do
+  begin
+    if not RegKeyExists(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#LegacyAppId}') then Break;
+    Sleep(500);
+  end;
+  if RegKeyExists(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#LegacyAppId}') then
+    Result := FmtMessage(CustomMessage('LegacyFailed'), ['timeout']);
+  RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'G7 Bridge');
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -98,22 +154,24 @@ var
   Helper: String;
 begin
   Result := '';
-  if CompareText(ExpandConstant('{app}'), ExpandConstant('{autopf}\Grimm\G7Bridge')) <> 0 then
+  if CompareText(ExpandConstant('{app}'), ExpandConstant('{autopf}\{#AppName}')) <> 0 then
   begin
     Result := CustomMessage('FixedPath');
     Exit;
   end;
-  if CheckForMutexes('Local\Grimm.G7Bridge') then
+  if CheckForMutexes('{#AppMutexName}') then
   begin
     Result := CustomMessage('CloseFirst');
     Exit;
   end;
   if Prepared then Exit;
+  Result := RemoveLegacy;
+  if Result <> '' then Exit;
   WizardForm.StatusLabel.Caption := CustomMessage('Preparing');
   // Run the new helper before overwriting an older installation. The same files
   // are stored once in the installer. No installed app or service is launched.
   ExtractTemporaryFiles('{app}\*');
-  Helper := ExpandConstant('{tmp}\') + '{app}\G7Bridge.exe';
+  Helper := ExpandConstant('{tmp}\') + '{app}\{#AppExe}';
   if not Exec(Helper, '--prepare-setup', ExtractFileDir(Helper), SW_HIDE, ewWaitUntilTerminated, Code) then
     Result := FmtMessage(CustomMessage('Failed'), [IntToStr(Code), ErrorLog])
   else if Code <> 0 then
@@ -129,7 +187,7 @@ begin
   if CurStep = ssPostInstall then
   begin
     WizardForm.StatusLabel.Caption := CustomMessage('Configuring');
-    if not Exec(ExpandConstant('{app}\G7Bridge.exe'), '--configure-service', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then
+    if not Exec(ExpandConstant('{app}\{#AppExe}'), '--configure-service', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then
       RaiseException(FmtMessage(CustomMessage('Failed'), [IntToStr(Code), ErrorLog]));
     if (Code <> 0) and (Code <> 3010) then
       RaiseException(FmtMessage(CustomMessage('Failed'), [IntToStr(Code), ErrorLog]));
@@ -149,7 +207,7 @@ end;
 
 function InitializeUninstall: Boolean;
 begin
-  Result := not CheckForMutexes('Local\Grimm.G7Bridge');
+  Result := not CheckForMutexes('{#AppMutexName}');
   if not Result then MsgBox(CustomMessage('CloseFirst'), mbError, MB_OK);
 end;
 
@@ -160,11 +218,11 @@ begin
   // Run after the user's uninstall confirmation, before Inno deletes any files.
   if CurUninstallStep = usUninstall then
   begin
-    if not Exec(ExpandConstant('{app}\G7Bridge.exe'), '--uninstall-service', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then
+    if not Exec(ExpandConstant('{app}\{#AppExe}'), '--uninstall-service', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then
       RaiseException(FmtMessage(CustomMessage('RemovalFailed'), [ErrorLog]));
     if Code <> 0 then RaiseException(FmtMessage(CustomMessage('RemovalFailed'), [ErrorLog]));
     // The app creates its sign-in start per user; remove it for the uninstalling user.
-    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'G7 Bridge');
-    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', 'G7 Bridge');
+    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#AppName}');
+    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', '{#AppName}');
   end;
 end;

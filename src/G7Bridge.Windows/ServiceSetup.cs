@@ -10,8 +10,8 @@ namespace G7Bridge.Windows;
 
 internal static class ServiceSetup
 {
-    internal static string InstallDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Grimm", "G7Bridge");
-    private static string Executable => Path.Combine(InstallDirectory, "G7Bridge.exe");
+    internal static string InstallDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "G7 GyroLink");
+    private static string Executable => Path.Combine(InstallDirectory, "G7GyroLink.exe");
     private static string ExpectedCommand => $"\"{Executable}\" --service";
 
     // Inno owns files and shortcuts. Local users get only query/start/stop rights,
@@ -73,11 +73,11 @@ internal static class ServiceSetup
         config.InputOnly = false;
         File.WriteAllText(ServiceFiles.ConfigurationPath, JsonSerializer.Serialize(config));
         if (!existed)
-            await Sc("create", ServiceFiles.Name, "binPath=", ExpectedCommand, "start=", "demand", "obj=", "LocalSystem", "DisplayName=", "G7 Bridge Controller Service");
+            await Sc("create", ServiceFiles.Name, "binPath=", ExpectedCommand, "start=", "demand", "obj=", "LocalSystem", "DisplayName=", "G7 GyroLink Controller Service");
         // Other local users may query the state (no "not installed" + reinstall); only the owner starts/stops.
         string users = owner.IsWellKnown(WellKnownSidType.BuiltinUsersSid) ? "" : "(A;;CCLCSWLORC;;;BU)";
-        await Sc("sdset", ServiceFiles.Name, $"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;CCLCSWRPWP;;;{owner.Value}){users}");
-        await Sc("description", ServiceFiles.Name, "GameSir G7 Pro to virtual Steam Controller. Start and stop through G7 Bridge.");
+        await Sc("sdset", ServiceFiles.Name, $"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;CCLCSWRPWPCR;;;{owner.Value}){users}");
+        await Sc("description", ServiceFiles.Name, "GameSir G7 Pro to virtual Steam Controller. Start and stop through G7 GyroLink.");
         // Restart after an unexpected exit (see ControllerService.OnStart); each start recovers leftover hiding rules.
         await Sc("failure", ServiceFiles.Name, "reset=", "86400", "actions=", "restart/5000/restart/30000/restart/60000");
         if (createShortcut) CreateShortcut();
@@ -114,7 +114,7 @@ internal static class ServiceSetup
         var image = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\" + ServiceFiles.Name, "ImagePath", null) as string;
         if (image is null) return false;
         if (!InstallationPolicy.OwnsService(image, Executable))
-            throw new IOException("Another service uses the G7 Bridge service name. It will not be modified.");
+            throw new IOException("Another service uses the G7 GyroLink service name. It will not be modified.");
         return true;
     }
 
@@ -127,7 +127,7 @@ internal static class ServiceSetup
     {
         var shellType = Type.GetTypeFromProgID("WScript.Shell") ?? throw new IOException("Windows shortcuts are unavailable.");
         dynamic shell = Activator.CreateInstance(shellType)!;
-        dynamic link = shell.CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "G7 Bridge.lnk"));
+        dynamic link = shell.CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "G7 GyroLink.lnk"));
         try
         {
             link.TargetPath=Executable; link.WorkingDirectory=InstallDirectory;

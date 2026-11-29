@@ -12,7 +12,7 @@ internal static class Autostart
     private const string ApprovedKey=@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
     private sealed class Preferences {public bool AutostartInitialized {get;set;}}
     private static string PreferencesPath=>Path.Combine(SettingsStore.DirectoryPath,"ui.json");
-    private static string Executable=>Path.Combine(ServiceSetup.InstallDirectory,"G7Bridge.exe");
+    private static string Executable=>Path.Combine(ServiceSetup.InstallDirectory,"G7GyroLink.exe");
     internal static bool Available=>string.Equals(Environment.ProcessPath,Executable,StringComparison.OrdinalIgnoreCase);
     internal static bool Enabled
     {

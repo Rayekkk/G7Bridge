@@ -8,7 +8,10 @@
     <UseWPF>true</UseWPF>
     <!-- Fluent ThemeMode and WinForms color mode are marked experimental in .NET 9/10. -->
     <NoWarn>$(NoWarn);WPF0001;WFO5001</NoWarn>
-    <AssemblyName>G7Bridge</AssemblyName>
+    <AssemblyName>G7GyroLink</AssemblyName>
+    <ApplicationIcon>../../assets/G7GyroLink.ico</ApplicationIcon>
+    <Product>G7 GyroLink</Product>
+    <Company>Rayekkk</Company>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishSingleFile>false</PublishSingleFile>

@@ -2,7 +2,7 @@ namespace G7Bridge.Core;
 
 public static class AutostartEntry
 {
-    public const string ValueName="G7 Bridge";
+    public const string ValueName="G7 GyroLink";
     public const string TrayArgument="--tray";
     public static string Command(string executable)=>$"\"{executable}\" {TrayArgument}";
     // Windows' Startup apps page sets bit 0 of the first StartupApproved byte when disabled.
