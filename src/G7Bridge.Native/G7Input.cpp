@@ -293,6 +293,16 @@ API HRESULT __cdecl g7_send_session(void* handle,const uint8_t* data,uint32_t le
     if(!report->SetRawData(length,data))return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
     *stage=3;hr=c.device->SendRawDeviceOutput(report.Get());if(SUCCEEDED(hr))*stage=0;return hr;
 }
+// Controller settings go only through the verified GIP vendor channel, never the raw report path.
+API HRESULT __cdecl g7_send_config(void* handle,const uint8_t* data,uint32_t length) noexcept {
+    if(!handle || !data)return E_INVALIDARG;auto& c=*static_cast<Context*>(handle);
+    if(!c.vendor)return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+    return G7Native::SendVendorConfig(c.vendor,data,length);
+}
+API HRESULT __cdecl g7_config_answer(void* handle,uint8_t* data,uint32_t capacity) noexcept {
+    if(!handle || !data)return E_INVALIDARG;auto& c=*static_cast<Context*>(handle);
+    return c.vendor && G7Native::ReadVendorAnswer(c.vendor,data,capacity)?S_OK:S_FALSE;
+}
 API HRESULT __cdecl g7_mode_piece(void* handle,uint8_t left,uint8_t right) noexcept {
     if(!handle)return E_INVALIDARG;auto& c=*static_cast<Context*>(handle);if(c.product!=0x100A)return E_ACCESSDENIED;
     // Only the captured gamesirapp pairs and their neutral flush can be requested.

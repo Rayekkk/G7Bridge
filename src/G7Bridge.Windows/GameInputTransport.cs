@@ -28,6 +28,8 @@ internal sealed class GameInputTransport : IControllerTransport
     [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int g7_read(IntPtr handle,[Out] byte[] data,uint capacity,out uint id,out uint size,out ulong time,out ulong dropped);
     [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int g7_pad(IntPtr handle,out NativePad pad);
     [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int g7_send_session(IntPtr handle,byte[] data,uint size,out uint stage,out uint capacity);
+    [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int g7_send_config(IntPtr handle,byte[] data,uint size);
+    [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int g7_config_answer(IntPtr handle,[Out] byte[] data,uint capacity);
     [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int g7_mode_piece(IntPtr handle,byte left,byte right);
     [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int g7_prepare_vendor(IntPtr handle);
     [DllImport(Library,CallingConvention=CallingConvention.Cdecl,CharSet=CharSet.Unicode,ExactSpelling=true)] private static extern void g7_vendor_status(IntPtr handle,StringBuilder text,uint capacity);
@@ -118,6 +120,9 @@ internal sealed class GameInputTransport : IControllerTransport
         throw new IOException("Unknown outgoing GameSir message refused.");
     }
     public static bool IsDisconnected(IOException ex)=>GameInputErrors.IsDisconnected(ex.HResult);
+    // Controller settings (PadProtocol); the native layer accepts only its allow-list.
+    public void SendConfig(byte[] payload)=>Check(g7_send_config(handle,payload,(uint)payload.Length),"GameSir controller setting");
+    public bool TryConfigAnswer(byte[] data)=>g7_config_answer(handle,data,(uint)data.Length)==0;
     public void SetRumble(uint motors)=>Check(g7_rumble(handle,(ushort)motors,(ushort)(motors>>16)),"Controller rumble");
     private void LogVendorStatus()
     {

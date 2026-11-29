@@ -30,6 +30,7 @@ Interfejs jest po **polsku**, angielsku albo holendersku (zgodnie z językiem Wi
 | Bateria | Widoczna w oknie i w zasobniku, ostrzeżenia przy 20 % i 10 % |
 | Wibracje | Oba główne silniki, z regulowaną **siłą wibracji** (wył., 25–100 %) |
 | **Wstrzymanie** | Oddaje fizycznego pada grom bez zamykania programu — z okna, z menu w zasobniku albo **przytrzymując View + Menu przez 2 s** na padzie. Przydatne w grach spoza Steama; ponowne przytrzymanie wznawia mostek |
+| **Ustawienia w padzie** | Polling rate, siła silników wibracji (aktywny profil), czas uśpienia, dioda i automatyczne włączanie przez stację, wersja firmware. Zapisywane w padzie tak jak w Nexusie; każda zmiana jest sprawdzana odczytem |
 | Kontrola Steama | Okno informuje, gdy Steam nie jest uruchomiony |
 | **Okno ustawień** | Uruchamianie z Windows, siła wibracji i test, diagnostyka, O programie |
 | **Aktualizacje** | Sprawdza wydania tego repozytorium na GitHubie (przy starcie, najwyżej raz dziennie, można wyłączyć), pobiera instalator, sprawdza jego SHA-256 i go uruchamia |
@@ -43,7 +44,7 @@ Interfejs jest po **polsku**, angielsku albo holendersku (zgodnie z językiem Wi
 
 ## Co instaluje instalator
 
-Program trafia do `C:\Program Files\G7 InputBridge`, a ustawienia i diagnostyka do `%PROGRAMDATA%\G7InputBridge`. Usługa `G7InputBridge` działa jako **LocalSystem**; zwykli użytkownicy mogą ją tylko sprawdzać, włączać, wyłączać, wstrzymywać i zmieniać siłę wibracji. Instalator dodaje **HidHide**, środowisko **Microsoft GameInput** (instalowane tylko wtedy, gdy w systemie go nie ma) i wirtualne USB **usbip-win2** (przez HIDMaestro). Gdy mostek działa, przed grami ukrywane są tylko starsze interfejsy XInput/HID odbiornika; po zatrzymaniu mostek zdejmuje swoją regułę. Program nie aktualizuje firmware i nie zmienia profili w padzie. Jedyne połączenie z siecią to sprawdzanie aktualizacji na GitHubie.
+Program trafia do `C:\Program Files\G7 InputBridge`, a ustawienia i diagnostyka do `%PROGRAMDATA%\G7InputBridge`. Usługa `G7InputBridge` działa jako **LocalSystem**; zwykli użytkownicy mogą ją tylko sprawdzać, włączać, wyłączać, wstrzymywać i zmieniać siłę wibracji. Instalator dodaje **HidHide**, środowisko **Microsoft GameInput** (instalowane tylko wtedy, gdy w systemie go nie ma) i wirtualne USB **usbip-win2** (przez HIDMaestro). Gdy mostek działa, przed grami ukrywane są tylko starsze interfejsy XInput/HID odbiornika; po zatrzymaniu mostek zdejmuje swoją regułę. Program nie aktualizuje firmware i nie zmienia przypisań przycisków. Zapisuje w padzie tylko ustawienia z tabeli powyżej i tylko wtedy, gdy je zmienisz. Jedyne połączenie z siecią to sprawdzanie aktualizacji na GitHubie.
 
 **Odinstalowanie:** Ustawienia Windows → Aplikacje → Zainstalowane aplikacje → G7 InputBridge. Wspólne sterowniki HidHide/USB zostają, bo mogą ich używać inne programy.
 

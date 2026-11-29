@@ -647,6 +647,70 @@ var tests = new (string Name, Action Body)[] {
         True(UpdateCheck.ExpectedHash(sums,"G7InputBridge-1.0.0-Setup-x64.exe") is null);
         True(UpdateCheck.ExpectedHash("xyz  G7InputBridge-1.1.0-Setup-x64.exe","G7InputBridge-1.1.0-Setup-x64.exe") is null);
     }),
+    ("Controller setting payloads follow the documented vendor layout", () => {
+        True(PadProtocol.Query(0x09).SequenceEqual(new byte[]{0x09}));
+        True(PadProtocol.Read(0x20,0x1F6,4).SequenceEqual(new byte[]{4,0x20,1,0xF6,4}));
+        var write=PadProtocol.Write(2,0x30,1);
+        Equal(60,write.Length);True(write.Take(6).SequenceEqual(new byte[]{3,2,0,0x30,1,1}));True(write.Skip(6).All(b=>b==0));
+        Equal(0x1F9,(int)PadProtocol.Targets(PadSetting.DockLight,1)[0].Address);
+        Equal(2,PadProtocol.Targets(PadSetting.Vibration,3).Length);Equal((byte)3,PadProtocol.Targets(PadSetting.Vibration,3)[1].Bank);
+        True(PadProtocol.IsAllowed(PadSetting.ReportRate,1));True(!PadProtocol.IsAllowed(PadSetting.ReportRate,2));
+        True(!PadProtocol.IsAllowed(PadSetting.Vibration,30));True(!PadProtocol.IsAllowed(PadSetting.Sleep,0));True(!PadProtocol.IsAllowed(PadSetting.DockAuto,2));
+    }),
+    ("Controller answers match their request; telemetry and stale answers are ignored", () => {
+        var firmware=PadAnswer(0x0A,"02440152\0"u8.ToArray().SelectMany(b=>new byte[]{b,0}).ToArray());
+        Equal("2.4.4",PadProtocol.Firmware(PadProtocol.Answer(firmware,PadProtocol.Query(0x09))!));
+        True(PadProtocol.Answer(firmware,PadProtocol.Query(0x0B)) is null);
+        var read=PadAnswer(0x05,[0x20,1,0xF6,4,1,10,1,50]);
+        True(PadProtocol.Answer(read,PadProtocol.Read(0x20,0x1F6,4))!.SequenceEqual(new byte[]{1,10,1,50}));
+        True(PadProtocol.Answer(read,PadProtocol.Read(1,0x1F6,4)) is null);
+        True(PadProtocol.Answer(TelemetryFrame().AsSpan(4,60),PadProtocol.Query(0x09)) is null);
+        Equal("",PadProtocol.Firmware("ab\0"u8.ToArray()));
+    }),
+    ("Reading controller settings sends one command per tick and fills every value", () => {
+        var pad=new PadConfigurator();pad.Refresh();long now=0;
+        True(pad.Tick(now)!.SequenceEqual(new byte[]{0x09}));True(pad.Tick(now+=250) is null);
+        pad.Accept(PadAnswer(0x0A,"0244"u8.ToArray().SelectMany(b=>new byte[]{b,0}).ToArray()));
+        True(pad.Tick(now+=250)!.SequenceEqual(new byte[]{0x0B}));pad.Accept(PadAnswer(0x0C,[2]));
+        True(pad.Tick(now+=250)!.SequenceEqual(new byte[]{4,2,0,0x20,0x11}));
+        var block=new byte[]{2,0,0x20,0x11}.Concat(new byte[17]).ToArray();block[4]=75;block[5]=75;block[4+16]=1;pad.Accept(PadAnswer(0x05,block));
+        True(pad.Tick(now+=250)!.SequenceEqual(new byte[]{4,0x20,1,0xF6,4}));pad.Accept(PadAnswer(0x05,[0x20,1,0xF6,4,1,10,1,100]));
+        True(pad.Tick(now+=250) is null);
+        var info=pad.Info;Equal(PadAccess.Ready,info.Access);Equal("2.4.4",info.Firmware);Equal(2,info.Profile);
+        Equal(1,info.ReportRate);Equal(75,info.VibrationLeft);Equal(75,info.VibrationRight);Equal(1,info.DockAuto);Equal(10,info.SleepMinutes);Equal(100,info.DockLight);
+    }),
+    ("A profile setting is written to the active profile and confirmed by read-back", () => {
+        var pad=new PadConfigurator();long now=0;
+        True(pad.Set(PadSetting.Vibration,50));True(!pad.Set(PadSetting.DockLight,0));
+        True(pad.Tick(now)!.SequenceEqual(new byte[]{0x0B}));pad.Accept(PadAnswer(0x0C,[3]));
+        var left=pad.Tick(now+=250)!;True(left.Take(6).SequenceEqual(new byte[]{3,3,0,0x20,1,50}));
+        var right=pad.Tick(now+=250)!;True(right.Take(6).SequenceEqual(new byte[]{3,3,0,0x21,1,50}));
+        True(pad.Tick(now+=250)!.SequenceEqual(new byte[]{4,3,0,0x20,0x11}));
+        var block=new byte[]{3,0,0x20,0x11}.Concat(new byte[17]).ToArray();block[4]=50;block[5]=50;
+        pad.Accept(PadAnswer(0x05,block));True(pad.Tick(now+=250) is null);
+        Equal(PadAccess.Ready,pad.Info.Access);Equal(50,pad.Info.VibrationRight);
+        True(pad.Set(PadSetting.Sleep,20));True(pad.Tick(now+=250)!.Take(6).SequenceEqual(new byte[]{3,0x20,1,0xF7,1,20}));
+        True(pad.Tick(now+=250)!.SequenceEqual(new byte[]{4,0x20,1,0xF6,4}));pad.Accept(PadAnswer(0x05,[0x20,1,0xF6,4,1,10,1,100]));
+        Equal(PadAccess.Failed,pad.Info.Access);True(pad.Tick(now+=250) is null);
+        Throws(()=>pad.Set(PadSetting.DockLight,60));
+    }),
+    ("A controller that stops answering ends the operation without further commands", () => {
+        var pad=new PadConfigurator();pad.Refresh();
+        True(pad.Tick(0) is not null);True(pad.Tick(PadConfigurator.AnswerTimeoutMilliseconds+1) is null);
+        Equal(PadAccess.Failed,pad.Info.Access);True(!pad.Busy);True(pad.Tick(10_000) is null);
+        pad.Refresh();True(pad.Tick(10_000)!.SequenceEqual(new byte[]{0x09}));
+        pad.Accept(PadAnswer(0x0A,[]));True(pad.Tick(10_250)!.SequenceEqual(new byte[]{0x0B}));
+        pad.Accept(PadAnswer(0x0C,[9]));Equal(PadAccess.Failed,pad.Info.Access);True(pad.Tick(10_500) is null);
+    }),
+    ("Controller setting service codes are unique user codes that do not overlap other commands", () => {
+        var codes=PadCommands.Codes.ToArray();
+        Equal(codes.Length,codes.Distinct().Count());
+        True(codes.All(c=>c is >=128 and <=255 && c!=ServiceCommands.Pause && c!=ServiceCommands.Resume && ServiceCommands.RumblePercent(c) is null));
+        foreach(var setting in Enum.GetValues<PadSetting>())
+            foreach(int value in Enumerable.Range(0,101).Where(v=>PadProtocol.IsAllowed(setting,v)))
+                Equal((setting,value),PadCommands.Parse(PadCommands.Code(setting,value))!.Value);
+        True(PadCommands.Parse(PadCommands.Refresh) is null);True(PadCommands.Parse(140) is null);
+    }),
     ("Gyro conversion removes bias, uses physical scales and clamps", () => {
         var s=new BridgeSettings { GyroCountsPerDps=16, GyroBias=[16,0,0] };
         var t=new Telemetry(32,0,0,0,0,8192,50,false,default,TelemetryFrame());
@@ -664,6 +728,7 @@ foreach(var test in tests) {
 Console.WriteLine($"{tests.Length-failed}/{tests.Length} offline unit tests passed (no device access).");
 return failed == 0 ? 0 : 1;
 
+static byte[] PadAnswer(byte kind,byte[] rest) { var p=new byte[60]; p[0]=kind; rest.CopyTo(p,1); return p; }
 static byte[] TelemetryFrame() { var p=new byte[64]; p[0]=0x10;p[3]=60;p[4]=0xE0;p[55]=15; p[5]=p[6]=p[7]=p[8]=128; return p; }
 static void True(bool value) { if(!value) throw new Exception("Expected true"); }
 static void Equal<T>(T expected,T actual) { if(!EqualityComparer<T>.Default.Equals(expected,actual)) throw new Exception($"Expected {expected}, got {actual}"); }

@@ -32,6 +32,7 @@ The interface is in **English**, **Polish** or **Dutch**, following the Windows 
 | Battery | Shown in the window and tray, with alerts at 20 % and 10 % |
 | Rumble | Both main motors, with an adjustable **vibration strength** (off, 25–100 %) |
 | **Pause** | Hands the physical controller back to games without closing the app — from the window, the tray menu, or by **holding View + Menu for 2 s** on the controller. Use it for games outside Steam; hold again to resume |
+| **Controller settings** | Polling rate, motor strength (active profile), sleep timer, dock light, dock power and firmware version, stored in the controller as Nexus does; every change is read back to confirm it |
 | Steam check | The window tells you when Steam is not running |
 | **Settings window** | Start with Windows, vibration strength and rumble test, diagnostics, About |
 | **Updater** | Checks this repository's GitHub releases (at start, at most once a day, can be turned off), downloads the installer, verifies its SHA-256 and runs it |
@@ -45,7 +46,7 @@ The interface is in **English**, **Polish** or **Dutch**, following the Windows 
 
 ## What setup installs
 
-The app goes into `C:\Program Files\G7 InputBridge`; settings and diagnostics are in `%PROGRAMDATA%\G7InputBridge`. The `G7InputBridge` service runs as **LocalSystem**; local users may only query, start, stop, pause and set vibration. Setup includes **HidHide**, the **Microsoft GameInput** runtime (installed only when the PC has none) and the **usbip-win2** virtual USB backend (via HIDMaestro). While active, only the receiver's legacy XInput/HID children are hidden from games; the bridge removes its own rule when it stops. It never flashes firmware or rewrites controller profiles. The only network access is the update check against GitHub.
+The app goes into `C:\Program Files\G7 InputBridge`; settings and diagnostics are in `%PROGRAMDATA%\G7InputBridge`. The `G7InputBridge` service runs as **LocalSystem**; local users may only query, start, stop, pause and set vibration. Setup includes **HidHide**, the **Microsoft GameInput** runtime (installed only when the PC has none) and the **usbip-win2** virtual USB backend (via HIDMaestro). While active, only the receiver's legacy XInput/HID children are hidden from games; the bridge removes its own rule when it stops. It never flashes firmware or changes button mappings; it writes only the controller settings listed above, and only when you change them. The only network access is the update check against GitHub.
 
 **Uninstall:** Windows Settings → Apps → Installed apps → G7 InputBridge. Shared HidHide/USB drivers stay installed because other applications may use them.
 

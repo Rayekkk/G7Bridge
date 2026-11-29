@@ -3,7 +3,7 @@ using G7Bridge.Core;
 
 namespace G7Bridge.Windows;
 
-internal sealed record SessionStatus(long Packets,long TelemetryPackets,Telemetry? Telemetry,InputSnapshot Input,bool Connected,bool SteamActive,long Haptics,string Phase,bool GyroRequested);
+internal sealed record SessionStatus(long Packets,long TelemetryPackets,Telemetry? Telemetry,InputSnapshot Input,bool Connected,bool SteamActive,long Haptics,string Phase,bool GyroRequested,PadInfo Pad);
 
 internal sealed class BridgeSession : IAsyncDisposable
 {
@@ -24,12 +24,14 @@ internal sealed class BridgeSession : IAsyncDisposable
     private bool startingSteam;
     private string nativeInstanceId="";
     private Task steamCreation=Task.CompletedTask;
+    private PadConfigurator pad=new();
+    private bool padAvailable;
     public event Action<string>? Log;
     // Vibration strength applied to the physical motors (0-100 %), set by the service.
     public volatile int RumblePercent=100;
 
     public BridgeSettings Settings { get { lock(sync) return SettingsStore.Clone(settings); } set { ButtonLearning.Validate(value);lock(sync) settings=SettingsStore.Clone(value); } }
-    public SessionStatus Status { get { lock(sync) return new(packets,telemetryPackets,latest,input.Snapshot(clock.ElapsedMilliseconds,settings),connected,steam is not null,steam?.HapticPackets??0,phase,gyroRequested); } }
+    public SessionStatus Status { get { lock(sync) return new(packets,telemetryPackets,latest,input.Snapshot(clock.ElapsedMilliseconds,settings),connected,steam is not null,steam?.HapticPackets??0,phase,gyroRequested,pad.Info); } }
     public bool IsRunning=>running is { IsCompleted:false };
     public string NativeInstanceId {get{lock(sync)return nativeInstanceId;}}
     public long OutputReports {get{lock(sync)return steam?.Reports??0;}}
@@ -42,6 +44,7 @@ internal sealed class BridgeSession : IAsyncDisposable
         cancellation?.Dispose();cancellation=new();
         lock(sync) {
             input.Reset();latest=null;packets=telemetryPackets=0;
+            pad=NewPad();padAvailable=false;
             gyroRequested=gyroInitialized=false;connected=false;transportKind=device.Transport;
             nativeInstanceId="";
             phase=device.Transport=="GameInput"?"Opening the Windows controller channel":"Opening receiver; USB takeover may briefly reconnect it";
@@ -66,12 +69,15 @@ internal sealed class BridgeSession : IAsyncDisposable
             var monitor=new GyroWaitMonitor();
             uint lastRumble=0;long nextRumble=0,rumbleRetryAt=0;bool rumbleFailing=false;
             long nextBegin=0,beginDelay=1000;int unansweredBegins=0;
+            // Controller settings are sent halfway between heartbeats, one at a time, once input flows.
+            long nextConfig=0;bool padRead=false;var answer=new byte[64];
             while(!stop.IsCancellationRequested) {
                 bool initialize;lock(sync) initialize=gyroRequested && !gyroInitialized;
                 if(initialize && clock.ElapsedMilliseconds-started>=G7SessionSetup.MinimumStableMilliseconds) {
                     lock(sync) { gyroInitialized=true;connected=false;input.Reset();phase="Starting GameSir session: brief reconnection expected"; }
                     (transport,device)=await InitializeGyro(device,transport,stop);
                     started=clock.ElapsedMilliseconds;nextHeartbeat=0;seq=0;monitor=new();heartbeatEnabled=true;beginPending=true;
+                    nextConfig=0;padRead=false;lock(sync){pad=NewPad();padAvailable=false;}
                     lock(sync) {
                         input.Reset();latest=null;packetsAtStart=packets;gyroAtStart=telemetryPackets;
                         connected=true;exclusive=transport.Exclusive;phase="GameSir session open — waiting for motion data";
@@ -101,6 +107,21 @@ internal sealed class BridgeSession : IAsyncDisposable
                         Log?.Invoke("Windows rejected the GameSir session message: "+ex.Message+" Input remains read-only; no USB takeover or automatic retry.");
                     }
                     nextHeartbeat=clock.ElapsedMilliseconds+250;
+                    if(heartbeatEnabled)nextConfig=clock.ElapsedMilliseconds+125;
+                }
+                if(nextConfig!=0 && now>=nextConfig && transport is GameInputTransport vendor) {
+                    nextConfig=0;byte[]? command;
+                    lock(sync) {
+                        if(!padRead && now-started>=3000 && input.Snapshot(now,settings).HasTelemetry){padRead=true;padAvailable=true;pad.Refresh();}
+                        command=pad.Tick(now);
+                    }
+                    if(command is not null)
+                        try {vendor.SendConfig(command);}
+                        catch(IOException ex) {lock(sync)pad.Fail("Sending failed: "+ex.Message);}
+                }
+                if(transport is GameInputTransport answers) {
+                    bool expecting;lock(sync)expecting=pad.Waiting;
+                    while(expecting && answers.TryConfigAnswer(answer)) lock(sync){pad.Accept(answer.AsSpan(0,60));expecting=pad.Waiting;}
                 }
                 int count=transport.Read(data,stop);
                 now=clock.ElapsedMilliseconds;
@@ -156,6 +177,18 @@ internal sealed class BridgeSession : IAsyncDisposable
             latest=t;telemetryPackets++;lastTelemetryAt=now;
         }
         if(packets<=5)Log?.Invoke($"Received: {packet.Length} bytes, report {packet[0]:X2}.");
+    }
+
+    private PadConfigurator NewPad()=>new(){Log=message=>Log?.Invoke(message)};
+    // From the service (PadCommands). Answers what happened, for the service log.
+    public string PadCommand(int code)
+    {
+        lock(sync) {
+            if(!padAvailable)return "Controller settings are not available yet; wait until input is active.";
+            if(code==PadCommands.Refresh){if(pad.Busy)return "Controller settings are busy; try again.";pad.Refresh();return "Reading controller settings.";}
+            if(PadCommands.Parse(code) is not var (setting,value))return "Unknown controller setting command.";
+            return pad.Set(setting,value)?$"Saving {setting} = {value} in the controller.":"Controller settings are busy; try again.";
+        }
     }
 
     public void RequestGyro()

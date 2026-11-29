@@ -12,6 +12,8 @@ HRESULT SetVendorRumble(const std::shared_ptr<VendorChannel>& channel,double lef
 HRESULT OpenVendorChannel(GameInput::v3::IGameInput* api,GameInput::v3::IGameInputDevice* device,
     std::shared_ptr<VendorChannel>& channel) noexcept;
 HRESULT SendVendorSession(const std::shared_ptr<VendorChannel>& channel,const uint8_t* data,uint32_t length) noexcept;
+HRESULT SendVendorConfig(const std::shared_ptr<VendorChannel>& channel,const uint8_t* data,uint32_t length) noexcept;
+bool ReadVendorAnswer(const std::shared_ptr<VendorChannel>& channel,uint8_t* data,uint32_t capacity) noexcept;
 bool ReadVendorTelemetry(const std::shared_ptr<VendorChannel>& channel,uint8_t* data,uint32_t capacity,uint64_t& dropped) noexcept;
 void DescribeVendor(const std::shared_ptr<VendorChannel>& channel,wchar_t* text,uint32_t capacity) noexcept;
 }

@@ -1,5 +1,6 @@
 // Independent WinRT controller component for the captured G7 Pro GIP channel.
-// Windows owns the driver/authentication. Only F2 and F2/00 may be transmitted.
+// Windows owns the driver/authentication. Only F2, F2/00 and the allow-listed controller
+// settings in VendorProtocol.h may be transmitted.
 #define NOMINMAX
 #include <windows.h>
 #include <roapi.h>
@@ -45,6 +46,7 @@ struct Sample {uint64_t received;std::array<uint8_t,60> payload;};
 struct Inbox {
     std::mutex mutex;
     std::deque<Sample> samples;
+    std::deque<std::array<uint8_t,60>> answers;
     std::array<uint8_t,32> pad{};
     bool hasPad=false;
     bool enabled=true,suspended=false,activityKnown=false,seenTelemetry=false;
@@ -82,7 +84,7 @@ struct Sink : winrt::implements<Sink,Custom::IGameControllerInputSink,Custom::IG
         removed.store(true);
         std::shared_ptr<Inbox> target;
         {std::lock_guard lock(mutex);target=std::move(inbox);}
-        if(target){std::lock_guard lock(target->mutex);target->enabled=false;target->samples.clear();target->hasPad=false;target->note=L"GIP provider detached";}
+        if(target){std::lock_guard lock(target->mutex);target->enabled=false;target->samples.clear();target->answers.clear();target->hasPad=false;target->note=L"GIP provider detached";}
     }
     void Attach(std::shared_ptr<Inbox> value) {
         std::lock_guard lock(mutex);inbox=std::move(value);
@@ -105,6 +107,10 @@ struct Sink : winrt::implements<Sink,Custom::IGameControllerInputSink,Custom::IG
         target->lastClass=static_cast<uint32_t>(messageClass);target->lastId=id;target->lastLength=data.size();
         if(!target->suspended && target->lastClass==1 && id==0 && data.size()==32) {
             std::copy(data.begin(),data.end(),target->pad.begin());target->hasPad=true;return;
+        }
+        if(IsVendorAnswer(target->lastClass,id,{data.data(),data.size()})) {
+            if(target->answers.size()>=8)target->answers.pop_front();
+            std::array<uint8_t,60> answer{};std::copy(data.begin(),data.end(),answer.begin());target->answers.push_back(answer);return;
         }
         if(target->suspended || !IsVendorTelemetry(target->lastClass,id,{data.data(),data.size()}))return;
         Sample sample{};sample.received=GetTickCount64();std::copy(data.begin(),data.end(),sample.payload.begin());
@@ -353,8 +359,7 @@ HRESULT OpenVendorChannel(IGameInput* api,IGameInputDevice* device,std::shared_p
         return winrt::to_hresult();
     }
 }
-HRESULT SendVendorSession(const std::shared_ptr<VendorChannel>& channel,const uint8_t* data,uint32_t length) noexcept {
-    if(!channel || !channel->sink || !data || !IsSessionPayload({data,length}))return E_INVALIDARG;
+static HRESULT SendVendor(const std::shared_ptr<VendorChannel>& channel,const uint8_t* data,uint32_t length) noexcept {
     try {
         Apartment apartment;
         if(channel->device && !(channel->device->GetDeviceStatus()&GameInputDeviceConnected))return GAMEINPUT_E_DEVICE_DISCONNECTED;
@@ -364,6 +369,20 @@ HRESULT SendVendorSession(const std::shared_ptr<VendorChannel>& channel,const ui
         channel->sink->provider.SendMessage(Custom::GipMessageClass::Command,0x0F,{data,data+length});
         return S_OK;
     } catch(...) {return winrt::to_hresult();}
+}
+HRESULT SendVendorSession(const std::shared_ptr<VendorChannel>& channel,const uint8_t* data,uint32_t length) noexcept {
+    if(!channel || !channel->sink || !data || !IsSessionPayload({data,length}))return E_INVALIDARG;
+    return SendVendor(channel,data,length);
+}
+HRESULT SendVendorConfig(const std::shared_ptr<VendorChannel>& channel,const uint8_t* data,uint32_t length) noexcept {
+    if(!channel || !channel->sink || !data || !IsConfigPayload({data,length}))return E_INVALIDARG;
+    return SendVendor(channel,data,length);
+}
+bool ReadVendorAnswer(const std::shared_ptr<VendorChannel>& channel,uint8_t* data,uint32_t capacity) noexcept {
+    if(!channel || !data || capacity<60)return false;
+    std::lock_guard lock(channel->inbox->mutex);auto& box=*channel->inbox;
+    if(!box.enabled || box.answers.empty())return false;
+    std::copy(box.answers.front().begin(),box.answers.front().end(),data);box.answers.pop_front();return true;
 }
 bool ReadVendorTelemetry(const std::shared_ptr<VendorChannel>& channel,uint8_t* data,uint32_t capacity,uint64_t& dropped) noexcept {
     if(!channel || !data || capacity<60)return false;

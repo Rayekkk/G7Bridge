@@ -133,5 +133,19 @@ public static class PolishText
         ["battery"] = "bateria",
         ["charging"] = "ładowanie",
         ["{0}% · charging"] = "{0}% · ładowanie",
+        ["Stored in the controller"] = "Ustawienia zapisane w padzie",
+        ["Polling rate"] = "Polling rate",
+        ["Motor strength"] = "Siła silników wibracji",
+        ["Sleep after"] = "Uśpienie po",
+        ["Dock light"] = "Dioda stacji dokującej",
+        ["Turn the controller on and off with the dock"] = "Automatyczne włączanie i wyłączanie pada przez stację",
+        ["Read again"] = "Odczytaj ponownie",
+        ["These settings are saved in the controller, so they also apply without the bridge. Polling rate and motor strength belong to the active profile on the controller. Every change is read back to confirm it. 1000 Hz can only be set in Nexus: it changes how the receiver appears in Windows, and the bridge's gyro data stays at about 62 Hz either way."] =
+            "Te ustawienia zapisują się w padzie, więc działają także bez mostka. Polling rate i siła silników należą do aktywnego profilu w padzie. Każda zmiana jest odczytywana z powrotem, żeby potwierdzić zapis. 1000 Hz ustawisz tylko w Nexusie: zmienia to sposób, w jaki odbiornik zgłasza się w Windows, a dane gyro mostka i tak przychodzą z częstotliwością ok. 62 Hz.",
+        ["Available while the bridge is active and the controller is on."] = "Dostępne, gdy mostek działa, a pad jest włączony.",
+        ["Reading the controller settings…"] = "Odczytuję ustawienia pada…",
+        ["Saving in the controller…"] = "Zapisuję w padzie…",
+        ["The controller did not answer or did not keep the value. Nothing else was changed; see the log for details."] = "Pad nie odpowiedział albo nie zachował wartości. Nic innego nie zostało zmienione; szczegóły są w logu.",
+        ["Firmware {0} · profile {1}"] = "Firmware {0} · profil {1}",
     };
 }

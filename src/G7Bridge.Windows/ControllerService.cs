@@ -41,6 +41,7 @@ internal sealed class ServiceSnapshot
     public bool DeveloperMode {get;set;}
     public bool Paused {get;set;}
     public int RumblePercent {get;set;}=100;
+    public PadInfo Pad {get;set;}=new();
     public string[] Log {get;set;}=[];
 }
 
@@ -105,10 +106,15 @@ internal sealed class ControllerService : ServiceBase
     // set from the tray app (user-defined service controls) or the View + Menu hold.
     private static volatile bool paused;
     private static volatile int rumblePercent=100;
+    // Controller setting requests, handled by the running session.
+    private static readonly System.Collections.Concurrent.ConcurrentQueue<int> padCommands=new();
     protected override void OnCustomCommand(int command)
     {
         if(command==ServiceCommands.Pause){paused=true;ServiceFiles.Log("Paused from the app.");}
         else if(command==ServiceCommands.Resume){paused=false;ServiceFiles.Log("Resumed from the app.");}
+        else if(command==PadCommands.Refresh || PadCommands.Parse(command) is not null) {
+            if(padCommands.Count<8)padCommands.Enqueue(command);
+        }
         else if(ServiceCommands.RumblePercent(command) is int percent) {
             rumblePercent=percent;
             try {var config=ServiceFiles.Configuration();config.RumblePercent=percent;ServiceFiles.SaveConfiguration(config);}
@@ -157,7 +163,8 @@ internal sealed class ControllerService : ServiceBase
             PhysicalHideLease.Recover();
             while(!stop.IsCancellationRequested) {
                 state.Connected=state.TelemetryFresh=state.VirtualController=false;state.Battery=null;state.Charging=false;state.Attention="";
-                state.Paused=paused;state.RumblePercent=rumblePercent;
+                state.Paused=paused;state.RumblePercent=rumblePercent;state.Pad=new();
+                while(padCommands.TryDequeue(out _)){ } // no session: nothing to apply them to
                 try {
                     if(!config.InputOnly) {
                         try {
@@ -215,6 +222,7 @@ internal sealed class ControllerService : ServiceBase
                                 var s=session.Status;
                                 if(s.TelemetryPackets>0)received=true;
                                 session.RumblePercent=rumblePercent;
+                                while(padCommands.TryDequeue(out int padCommand))ServiceFiles.Log(session.PadCommand(padCommand));
                                 if(s.Input.HasTelemetry && combo.Observe(s.Input.Pad.Buttons,started.ElapsedMilliseconds)) {
                                     paused=!paused;ServiceFiles.Log(paused?"Paused with View + Menu.":"Resumed with View + Menu.");
                                 }
@@ -224,7 +232,7 @@ internal sealed class ControllerService : ServiceBase
                                 state.TelemetryPackets=s.TelemetryPackets;state.VirtualController=s.SteamActive;
                                 state.OutputReports=session.OutputReports;state.OutputReport=session.LastOutputReport;
                                 state.Battery=s.Telemetry?.Battery;state.Charging=s.Telemetry?.Charging??false;state.FullResolutionAxes=s.Input.HasGamepad;
-                                state.FeedbackPackets=s.Haptics;state.RumbleUpdates=session.RumbleUpdates;
+                                state.Pad=s.Pad;state.FeedbackPackets=s.Haptics;state.RumbleUpdates=session.RumbleUpdates;
                                 state.SourceReport=s.Telemetry is null?"":Convert.ToHexString(s.Telemetry.Report);
                                 state.Buttons=s.Input.Pad.Buttons.ToString();
                                 var p=s.Input.Pad;state.Axes=$"L {p.LX},{p.LY} R {p.RX},{p.RY} T {p.LT},{p.RT}";

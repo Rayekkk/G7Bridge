@@ -27,6 +27,20 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         foreach(int level in VibrationLevels)Vibration.Items.Add(level==0?L.Text("Off","Uit"):$"{level}%");
         Rumble.Content=L.Text("Test rumble (0.4 s)","Triltest (0,4 s)");
         RumbleResult.Text=L.Text("The test briefly vibrates both main motors.","De test laat beide hoofdmotoren kort trillen.");
+        PadHeading.Text=L.Text("Stored in the controller","Opgeslagen in de controller");
+        RateLabel.Text=L.Text("Polling rate","Pollingfrequentie");
+        RateBox.Items.Add("250 Hz");RateBox.Items.Add("500 Hz");
+        // Shown when Nexus set it, never chosen here (see PadProtocol.IsAllowed).
+        RateBox.Items.Add(new ComboBoxItem{Content="1000 Hz",IsEnabled=false});
+        PadVibrationLabel.Text=L.Text("Motor strength","Motorsterkte");
+        foreach(int level in PadProtocol.Levels)PadVibrationBox.Items.Add(level==0?L.Text("Off","Uit"):$"{level}%");
+        SleepLabel.Text=L.Text("Sleep after","Slaapstand na");
+        foreach(int minutes in PadProtocol.SleepChoices)SleepBox.Items.Add($"{minutes} min");
+        DockLightLabel.Text=L.Text("Dock light","Dockverlichting");
+        foreach(int level in PadProtocol.Levels)DockLightBox.Items.Add(level==0?L.Text("Off","Uit"):$"{level}%");
+        DockAutoBox.Content=L.Text("Turn the controller on and off with the dock","Controller aan- en uitzetten met het dock");
+        PadRefresh.Content=L.Text("Read again","Opnieuw lezen");
+        PadNote.Text=L.Text("These settings are saved in the controller, so they also apply without the bridge. Polling rate and motor strength belong to the active profile on the controller. Every change is read back to confirm it. 1000 Hz can only be set in Nexus: it changes how the receiver appears in Windows, and the bridge's gyro data stays at about 62 Hz either way.","Deze instellingen worden in de controller opgeslagen en gelden dus ook zonder de bridge. Pollingfrequentie en motorsterkte horen bij het actieve profiel op de controller. Elke wijziging wordt teruggelezen ter controle. 1000 Hz kan alleen in Nexus: het verandert hoe de ontvanger zich in Windows meldt, en de gyrogegevens van de bridge blijven hoe dan ook rond 62 Hz.");
         WindowHeading.Text=L.Text("Window and start-up","Venster en opstarten");
         LanguageLabel.Text=L.Text("Language","Taal");
         LanguageBox.Items.Add(L.Text("Windows language","Windows-taal"));
@@ -67,6 +81,7 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         LanguageBox.SelectedIndex=Math.Max(0,Array.IndexOf(Languages,preferences.Language));
         if(preview){
             AutostartBox.IsChecked=true;Vibration.SelectedIndex=3;Vibration.IsEnabled=Rumble.IsEnabled=true;
+            RefreshPad(new PadInfo{Access=PadAccess.Ready,Firmware="2.4.4",Profile=1,ReportRate=1,VibrationLeft=75,VibrationRight=75,DockLight=50,DockAuto=1,SleepMinutes=10});
             ShowRelease(new(new(1,1,0),"v1.1.0","G7InputBridge-1.1.0-Setup-x64.exe",UpdateCheck.ReleasesPage,null,UpdateCheck.ReleasesPage,""));
             return;
         }
@@ -88,6 +103,14 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
             RestartRow.Visibility=chosen==started?Visibility.Collapsed:Visibility.Visible;
         };
         RestartButton.Click+=(_,_)=>main.RestartApp();
+        void Choice(ComboBox box,PadSetting setting,int[] values)=>box.SelectionChanged+=async(_,_)=>{
+            if(syncing || box.SelectedIndex<0 || box.SelectedIndex>=values.Length)return;
+            await main.SendPadCommandAsync(PadCommands.Code(setting,values[box.SelectedIndex]));
+        };
+        Choice(RateBox,PadSetting.ReportRate,[0,1]);Choice(PadVibrationBox,PadSetting.Vibration,PadProtocol.Levels);
+        Choice(SleepBox,PadSetting.Sleep,PadProtocol.SleepChoices);Choice(DockLightBox,PadSetting.DockLight,PadProtocol.Levels);
+        DockAutoBox.Click+=async(_,_)=>await main.SendPadCommandAsync(PadCommands.Code(PadSetting.DockAuto,DockAutoBox.IsChecked==true?1:0));
+        PadRefresh.Click+=async(_,_)=>await main.SendPadCommandAsync(PadCommands.Refresh);
         CheckNow.Click+=async(_,_)=>await CheckAsync();
         Install.Click+=async(_,_)=>await InstallAsync();
         Save.Click+=(_,_)=>main.Export(Owner);
@@ -106,7 +129,31 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
             if(Vibration.SelectedIndex!=index){syncing=true;Vibration.SelectedIndex=index;syncing=false;}
         }
         if(main.AvailableUpdate is { } latest && release is null)ShowRelease(latest);
+        RefreshPad(main.Pad);
     }
+    private void RefreshPad(PadInfo? info)
+    {
+        bool working=info?.Access is PadAccess.Reading or PadAccess.Saving;
+        bool known=info is not null && info.Profile!=0;
+        PadRows.IsEnabled=DockAutoBox.IsEnabled=known && !working;
+        PadRefresh.IsEnabled=info is not null && !working;
+        PadStatus.Text=info switch {
+            null=>L.Text("Available while the bridge is active and the controller is on.","Beschikbaar als de bridge actief is en de controller aanstaat."),
+            {Access:PadAccess.None or PadAccess.Reading}=>L.Text("Reading the controller settings…","Controllerinstellingen lezen…"),
+            {Access:PadAccess.Saving}=>L.Text("Saving in the controller…","Opslaan in de controller…"),
+            {Access:PadAccess.Failed}=>L.Text("The controller did not answer or did not keep the value. Nothing else was changed; see the log for details.","De controller antwoordde niet of hield de waarde niet vast. Er is verder niets gewijzigd; zie het logboek voor details."),
+            _=>string.Format(L.Text("Firmware {0} · profile {1}","Firmware {0} · profiel {1}"),info.Firmware.Length==0?"?":info.Firmware,info.Profile)
+        };
+        if(info is null || working)return;
+        syncing=true;
+        Select(RateBox,info.ReportRate is >=0 and <=2?info.ReportRate:-1);
+        Select(PadVibrationBox,info.VibrationLeft==info.VibrationRight?Array.IndexOf(PadProtocol.Levels,info.VibrationLeft):-1);
+        Select(SleepBox,Array.IndexOf(PadProtocol.SleepChoices,info.SleepMinutes));
+        Select(DockLightBox,Array.IndexOf(PadProtocol.Levels,info.DockLight));
+        DockAutoBox.IsChecked=info.DockAuto==1;
+        syncing=false;
+    }
+    private static void Select(ComboBox box,int index){if(!box.IsDropDownOpen && box.SelectedIndex!=index)box.SelectedIndex=index;}
     private void SyncAutostart()
     {
         try {AutostartBox.IsChecked=Autostart.Enabled;AutostartBox.IsEnabled=Autostart.Available;}
