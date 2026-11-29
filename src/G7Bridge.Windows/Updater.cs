@@ -59,15 +59,18 @@ internal static class Updater
     internal static void StartInstaller(string path)=>Process.Start(new ProcessStartInfo(path){UseShellExecute=true});
 }
 
-// Per-user updater preferences next to the other UI settings.
-internal sealed class UpdatePreferences
+// Per-user app preferences next to the other UI settings.
+internal sealed class AppPreferences
 {
     public bool CheckAtStart {get;set;}=true;
     public DateTimeOffset LastCheck {get;set;}
-    private static string FilePath=>Path.Combine(SettingsStore.DirectoryPath,"updates.json");
-    internal static UpdatePreferences Load()
+    // Off by default: the window stays open after the controller connects.
+    public bool HideWhenReady {get;set;}
+    public bool MinimizeToTray {get;set;}=true;
+    private static string FilePath=>Path.Combine(SettingsStore.DirectoryPath,"preferences.json");
+    internal static AppPreferences Load()
     {
-        try {return File.Exists(FilePath)?JsonSerializer.Deserialize<UpdatePreferences>(File.ReadAllText(FilePath))??new():new();}
+        try {return File.Exists(FilePath)?JsonSerializer.Deserialize<AppPreferences>(File.ReadAllText(FilePath))??new():new();}
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException) {return new();}
     }
     internal void Save()

@@ -2,34 +2,36 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Documents;
 using G7Bridge.Core;
 using L = G7Bridge.Core.UiLanguage;
 
 namespace G7Bridge.Windows;
 
-// General options, updates, diagnostics and About. The service state comes from the
-// main window, which owns the service connection.
-public partial class SettingsWindow : Window
+// Settings page of the main window: controller, window and start-up, updates,
+// diagnostics and About. The service state comes from the main window.
+public partial class SettingsPanel : System.Windows.Controls.UserControl
 {
     private static readonly int[] VibrationLevels=[0,25,50,75,100];
-    private readonly MainWindow main;
-    private readonly bool preview;
-    private bool syncing,busy;
+    private MainWindow? main;
+    private bool preview,syncing,busy;
     private ReleaseInfo? release;
 
-    internal SettingsWindow(MainWindow main,bool preview=false)
+    public SettingsPanel()
     {
         InitializeComponent();
-        this.main=main;this.preview=preview;
-        Title=TitleText.Text=L.Text("Settings","Instellingen");
-        GeneralHeading.Text=L.Text("General","Algemeen");
-        AutostartBox.Content=L.Text("Start with Windows","Starten met Windows");
-        AutostartNote.Text=L.Text("Starts G7 InputBridge in the tray when you sign in; the bridge connects as soon as you turn on the controller.","Start G7 InputBridge in het systeemvak bij het aanmelden; de bridge verbindt zodra je de controller aanzet.");
+        ControllerHeading.Text=L.Text("Controller","Controller");
         VibrationLabel.Text=L.Text("Vibration strength","Trilsterkte");
         foreach(int level in VibrationLevels)Vibration.Items.Add(level==0?L.Text("Off","Uit"):$"{level}%");
         Rumble.Content=L.Text("Test rumble (0.4 s)","Triltest (0,4 s)");
         RumbleResult.Text=L.Text("The test briefly vibrates both main motors.","De test laat beide hoofdmotoren kort trillen.");
+        WindowHeading.Text=L.Text("Window and start-up","Venster en opstarten");
+        AutostartBox.Content=L.Text("Start with Windows","Starten met Windows");
+        AutostartNote.Text=L.Text("Starts G7 InputBridge in the tray when you sign in; the bridge connects as soon as you turn on the controller.","Start G7 InputBridge in het systeemvak bij het aanmelden; de bridge verbindt zodra je de controller aanzet.");
+        HideWhenReady.Content=L.Text("Hide the window when the controller is ready","Venster verbergen zodra de controller klaar is");
+        MinimizeToTray.Content=L.Text("Minimize to the tray instead of the taskbar","Minimaliseren naar het systeemvak in plaats van de taakbalk");
+        WindowNote.Text=L.Text("The bridge keeps working while the window is hidden; open it again from the tray icon.","De bridge blijft werken als het venster verborgen is; open het weer via het systeemvakpictogram.");
         UpdatesHeading.Text=L.Text("Updates","Updates");
         VersionText.Text=string.Format(L.Text("Installed version: {0}","Geïnstalleerde versie: {0}"),Updater.Current.ToString(3));
         CheckAtStart.Content=L.Text("Check for updates when the app starts (once a day)","Bij het starten op updates controleren (eenmaal per dag)");
@@ -46,38 +48,48 @@ public partial class SettingsWindow : Window
         link.RequestNavigate+=(_,e)=>{Open(e.Uri.AbsoluteUri);e.Handled=true;};
         About.Inlines.Add(link);
         About.Inlines.Add(new Run(" · "+L.Text("based on G7 Bridge by link007113 (MIT)","gebaseerd op G7 Bridge van link007113 (MIT)")));
-        release=main.AvailableUpdate;
-        var preferences=UpdatePreferences.Load();CheckAtStart.IsChecked=preferences.CheckAtStart;
+    }
+
+    private Window Owner=>Window.GetWindow(this);
+
+    internal void Attach(MainWindow owner,bool previewOnly)
+    {
+        main=owner;preview=previewOnly;
+        var preferences=AppPreferences.Load();
+        CheckAtStart.IsChecked=preferences.CheckAtStart;HideWhenReady.IsChecked=preferences.HideWhenReady;MinimizeToTray.IsChecked=preferences.MinimizeToTray;
         if(preview){
             AutostartBox.IsChecked=true;Vibration.SelectedIndex=3;Vibration.IsEnabled=Rumble.IsEnabled=true;
             ShowRelease(new(new(1,1,0),"v1.1.0","G7InputBridge-1.1.0-Setup-x64.exe",UpdateCheck.ReleasesPage,null,UpdateCheck.ReleasesPage,""));
             return;
         }
         SyncAutostart();Refresh();
-        if(release is not null)ShowRelease(release);
-        AutostartBox.Click+=(_,_)=>{MainWindow.TrySetAutostart(AutostartBox.IsChecked==true,this);SyncAutostart();};
+        AutostartBox.Click+=(_,_)=>{MainWindow.TrySetAutostart(AutostartBox.IsChecked==true,Owner);SyncAutostart();};
         Vibration.SelectionChanged+=async(_,_)=>{
             if(syncing || Vibration.SelectedIndex<0)return;
             await main.SetVibrationAsync(VibrationLevels[Vibration.SelectedIndex]);
         };
         Rumble.Click+=async(_,_)=>{Rumble.IsEnabled=false;RumbleResult.Text=L.Text("Testing both main motors…","Beide hoofdmotoren testen…");RumbleResult.Text=await main.TestRumbleAsync();Refresh();};
-        CheckAtStart.Click+=(_,_)=>{var p=UpdatePreferences.Load();p.CheckAtStart=CheckAtStart.IsChecked==true;p.Save();};
+        CheckAtStart.Click+=(_,_)=>Update(p=>p.CheckAtStart=CheckAtStart.IsChecked==true);
+        HideWhenReady.Click+=(_,_)=>Update(p=>p.HideWhenReady=HideWhenReady.IsChecked==true);
+        MinimizeToTray.Click+=(_,_)=>Update(p=>p.MinimizeToTray=MinimizeToTray.IsChecked==true);
         CheckNow.Click+=async(_,_)=>await CheckAsync();
         Install.Click+=async(_,_)=>await InstallAsync();
-        Save.Click+=(_,_)=>main.Export(this);
+        Save.Click+=(_,_)=>main.Export(Owner);
         OpenLogs.Click+=(_,_)=>Open(ServiceFiles.DirectoryPath);
     }
+    private static void Update(Action<AppPreferences> change){var p=AppPreferences.Load();change(p);p.Save();}
 
     // Called by the main window on every status refresh.
     internal void Refresh()
     {
-        if(preview)return;
+        if(preview || main is null)return;
         Vibration.IsEnabled=main.RumblePercent is not null;
         Rumble.IsEnabled=main.CanTestRumble;
         if(main.RumblePercent is int percent && !Vibration.IsDropDownOpen) {
             int index=Array.IndexOf(VibrationLevels,VibrationLevels.MinBy(level=>Math.Abs(level-percent)));
             if(Vibration.SelectedIndex!=index){syncing=true;Vibration.SelectedIndex=index;syncing=false;}
         }
+        if(main.AvailableUpdate is { } latest && release is null)ShowRelease(latest);
     }
     private void SyncAutostart()
     {
@@ -88,12 +100,12 @@ public partial class SettingsWindow : Window
 
     private async Task CheckAsync()
     {
-        if(busy)return;
+        if(busy || main is null)return;
         busy=true;CheckNow.IsEnabled=false;UpdateStatus.Text=L.Text("Checking GitHub…","GitHub controleren…");
         try {
             using var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(30));
             var latest=await Updater.LatestAsync(cancel.Token);
-            var p=UpdatePreferences.Load();p.LastCheck=DateTimeOffset.Now;p.Save();
+            Update(p=>p.LastCheck=DateTimeOffset.Now);
             if(latest is null){UpdateStatus.Text=L.Text("No published release was found.","Geen gepubliceerde release gevonden.");Install.Visibility=Visibility.Collapsed;}
             else if(UpdateCheck.IsNewer(Updater.Current,latest.Version)){ShowRelease(latest);main.ShowUpdate(latest);}
             else {UpdateStatus.Text=L.Text("You have the latest version.","Je hebt de nieuwste versie.");Install.Visibility=Visibility.Collapsed;}
@@ -109,8 +121,8 @@ public partial class SettingsWindow : Window
     }
     private async Task InstallAsync()
     {
-        if(busy || release is null)return;
-        var answer=System.Windows.MessageBox.Show(this,string.Format(L.Text("Download and install version {0}? G7 InputBridge closes and the controller is released while the installer runs.","Versie {0} downloaden en installeren? G7 InputBridge sluit en de controller wordt vrijgegeven tijdens de installatie."),release.Version.ToString(3)),"G7 InputBridge",MessageBoxButton.OKCancel,MessageBoxImage.Question);
+        if(busy || release is null || main is null)return;
+        var answer=System.Windows.MessageBox.Show(Owner,string.Format(L.Text("Download and install version {0}? G7 InputBridge closes and the controller is released while the installer runs.","Versie {0} downloaden en installeren? G7 InputBridge sluit en de controller wordt vrijgegeven tijdens de installatie."),release.Version.ToString(3)),"G7 InputBridge",MessageBoxButton.OKCancel,MessageBoxImage.Question);
         if(answer!=MessageBoxResult.OK)return;
         busy=true;Install.IsEnabled=CheckNow.IsEnabled=false;
         try {

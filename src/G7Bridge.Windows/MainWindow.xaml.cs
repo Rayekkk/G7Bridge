@@ -15,7 +15,7 @@ namespace G7Bridge.Windows;
 
 // Status window. Owns the tray icon and drives the service; the service owns the
 // controller session and the HidHide rule, so this window only starts/stops it.
-// Settings, diagnostics and updates live in SettingsWindow.
+// Settings, diagnostics and updates are the second page of this window (SettingsPanel).
 public partial class MainWindow : Window
 {
     internal const string ShowSignal="Local\\G7InputBridge.Show";
@@ -37,7 +37,6 @@ public partial class MainWindow : Window
     private TrayView? trayView;
     private string pendingAttention="",notifiedAttention="";
     private long attentionSince;
-    private SettingsWindow? settings;
     internal ReleaseInfo? AvailableUpdate {get;private set;}
 
     internal MainWindow(bool startAutomatically=true,bool trayOnly=false)
@@ -46,13 +45,14 @@ public partial class MainWindow : Window
         previewMode=!startAutomatically;
         AppIcon.Source=new BitmapImage(new Uri("pack://application:,,,/AppIcon.png"));
         Subtitle.Text=L.Text("GameSir G7 Pro → Steam Input","GameSir G7 Pro → Steam Input");
-        SettingsLabel.Text=L.Text("Settings","Instellingen");
         Power.Content=L.Text("Turn on","Aanzetten");
         Pause.Content=L.Text("Pause","Pauzeren");
         UpdateShow.Content=L.Text("Details","Details");
         Hint.Text=L.Text("Minimize to keep playing; closing the window stops the bridge. Set up each game in Steam Input. Hold View + Menu for 2 s to pause the bridge and use the controller directly, e.g. in games outside Steam.","Minimaliseren laat de bridge aan; sluiten stopt de bridge. Stel elke game in via Steam Input. Houd View + Menu 2 s ingedrukt om de bridge te pauzeren en de controller direct te gebruiken, bijvoorbeeld in games buiten Steam.");
         Readback.Text=L.Text("Waiting for virtual controller input","Wachten op invoer van de virtuele controller");
         Diagram.Labels=(L.Text("Independent extra buttons","Onafhankelijke extra knoppen"),L.Text("Gyro · angular speed (°/s)","Gyro · draaisnelheid (°/s)"));
+        ShowPage(settingsPage:false);
+        SettingsView.Attach(this,previewMode);
         if(previewMode)return;
 
         controller=new VirtualControllerClient();
@@ -60,7 +60,7 @@ public partial class MainWindow : Window
         tray.Icon=TrayIcons.Create(new(TrayKind.Waiting,null,false));tray.Visible=true;
         var menu=new Forms.ContextMenuStrip();
         menu.Items.Add(L.Text("Open G7 InputBridge","G7 InputBridge openen"),null,(_,_)=>ShowWindow());
-        menu.Items.Add(L.Text("Settings","Instellingen"),null,(_,_)=>{ShowWindow();OpenSettings();});
+        menu.Items.Add(L.Text("Settings","Instellingen"),null,(_,_)=>{ShowWindow();ShowPage(settingsPage:true);});
         menu.Items.Add(L.Text("Turn off","Uitschakelen"),null,async(_,_)=>await Toggle(false));
         pauseItem.Click+=async(_,_)=>await TogglePause();
         menu.Items.Add(pauseItem);
@@ -76,9 +76,10 @@ public partial class MainWindow : Window
         autostartItem.CheckedChanged+=(_,_)=>{if(!syncingAutostart){TrySetAutostart(autostartItem.Checked,this);SyncAutostart();}};
         Power.Click+=async(_,_)=>await Toggle(GetState()!=ServiceControllerStatus.Running);
         Pause.Click+=async(_,_)=>await TogglePause();
-        SettingsButton.Click+=(_,_)=>OpenSettings();
-        UpdateShow.Click+=(_,_)=>OpenSettings();
-        StateChanged+=(_,_)=>{if(WindowState==WindowState.Minimized)Hide();};
+        PageSwitch.Click+=(_,_)=>ShowPage(settingsPage:SettingsView.Visibility!=Visibility.Visible);
+        UpdateShow.Click+=(_,_)=>ShowPage(settingsPage:true);
+        // Minimizing hides to the tray only when the user keeps that option on.
+        StateChanged+=(_,_)=>{if(WindowState==WindowState.Minimized && AppPreferences.Load().MinimizeToTray)Hide();};
         IsVisibleChanged+=(_,_)=>{inputTimer.IsEnabled=IsVisible;UpdateReadback();};
         Closing+=OnClosing;
         statusTimer.Tick+=(_,_)=>RefreshStatus();inputTimer.Tick+=(_,_)=>UpdateReadback();
@@ -190,9 +191,10 @@ public partial class MainWindow : Window
                 "connection"=>L.Text("The bridge could not connect three times, so the physical controller works normally again. Turn the controller off and on to retry.","De bridge kon drie keer geen verbinding maken, dus de fysieke controller werkt weer gewoon. Zet de controller uit en weer aan om het opnieuw te proberen."),
                 _=>L.Text("The virtual controller could not start. Save diagnostics for the error details.","De virtuele controller kon niet starten. Sla de diagnose op voor de foutdetails.")
             });
-            if(autoHide && Ready){autoHide=false;Hide();}
+            // Hiding after the first connection is opt-in (Settings → Window and start-up).
+            if(autoHide && Ready){autoHide=false;if(AppPreferences.Load().HideWhenReady)Hide();}
         } catch(IOException) { } catch(UnauthorizedAccessException) { } catch(JsonException) { }
-        finally {UpdateTray();UpdateReadback();settings?.Refresh();}
+        finally {UpdateTray();UpdateReadback();SettingsView.Refresh();}
     }
 
     private void UpdateTray()
@@ -286,17 +288,19 @@ public partial class MainWindow : Window
     }
 
     private void ShowWindow(){if(closing)return;autoHide=false;Show();WindowState=WindowState.Normal;Activate();Diagram.Focus();}
-    private void OpenSettings()
+    private void ShowPage(bool settingsPage)
     {
-        if(closing)return;
-        if(settings is null){settings=new SettingsWindow(this){Owner=this};settings.Closed+=(_,_)=>settings=null;settings.Show();}
-        else settings.Activate();
+        ControllerView.Visibility=settingsPage?Visibility.Collapsed:Visibility.Visible;
+        SettingsView.Visibility=settingsPage?Visibility.Visible:Visibility.Collapsed;
+        PageSwitchIcon.Text=settingsPage?"\uE7FC":"\uE713"; // game controller / gear
+        PageSwitchLabel.Text=settingsPage?L.Text("Controller","Controller"):L.Text("Settings","Instellingen");
+        if(settingsPage)SettingsView.Refresh();
     }
 
     // Startup check, at most once a day and only if the user keeps it enabled.
     private async Task CheckForUpdateAtStart()
     {
-        var preferences=UpdatePreferences.Load();
+        var preferences=AppPreferences.Load();
         if(!preferences.CheckAtStart || DateTimeOffset.Now-preferences.LastCheck<TimeSpan.FromHours(20))return;
         try {
             using var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -341,7 +345,7 @@ public partial class MainWindow : Window
         if(previewMode || closeConfirmed)return;
         e.Cancel=true;
         if(closing)return; // a second close request waits for the first one
-        closing=true;statusTimer.Stop();inputTimer.Stop();IsEnabled=false;settings?.Close();
+        closing=true;statusTimer.Stop();inputTimer.Stop();IsEnabled=false;
         try {
             // Stop the service first: it owns the hiding rule, so this must not be skipped.
             await Task.Run(()=>{
@@ -369,11 +373,8 @@ public partial class MainWindow : Window
         Power.Content=L.Text("Turn off","Uitzetten");Pause.IsEnabled=true;
         ShowUpdate(new(new(1,1,0),"v1.1.0","G7InputBridge-1.1.0-Setup-x64.exe",UpdateCheck.ReleasesPage,null,UpdateCheck.ReleasesPage,""));
         RenderElement(Page,Width-16,Height-40,path);
-        // Shown off screen so the window gets its theme resources before rendering.
-        var preview=new SettingsWindow(this,preview:true){WindowStartupLocation=WindowStartupLocation.Manual,Left=-20000,Top=-20000,ShowActivated=false};
-        preview.Show();
-        RenderElement(preview.Page,preview.Width-16,preview.Height-40,Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!,Path.GetFileNameWithoutExtension(path)+"-settings.png"));
-        preview.Close();
+        ShowPage(settingsPage:true);
+        RenderElement(Page,Width-16,Height-40,Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!,Path.GetFileNameWithoutExtension(path)+"-settings.png"));
     }
     internal static void RenderElement(FrameworkElement element,double width,double height,string path)
     {

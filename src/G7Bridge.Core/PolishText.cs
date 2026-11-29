@@ -13,12 +13,16 @@ public static class PolishText
         ["Minimize to keep playing; closing the window stops the bridge. Set up each game in Steam Input. Hold View + Menu for 2 s to pause the bridge and use the controller directly, e.g. in games outside Steam."] =
             "Zminimalizuj, żeby grać dalej; zamknięcie okna zatrzymuje mostek. Każdą grę ustawiasz w Steam Input. Przytrzymaj View + Menu przez 2 s, żeby wstrzymać mostek i używać pada bezpośrednio, np. w grach spoza Steama.",
         ["G7 InputBridge {0} is available."] = "Dostępna jest nowa wersja G7 InputBridge: {0}.",
-        ["General"] = "Ogólne",
+        ["Controller"] = "Kontroler",
+        ["Window and start-up"] = "Okno i uruchamianie",
+        ["Hide the window when the controller is ready"] = "Chowaj okno, gdy pad jest gotowy",
+        ["Minimize to the tray instead of the taskbar"] = "Minimalizuj do zasobnika zamiast na pasek zadań",
+        ["The bridge keeps working while the window is hidden; open it again from the tray icon."] = "Mostek działa dalej, gdy okno jest ukryte; otworzysz je ponownie z ikony w zasobniku.",
         ["Starts G7 InputBridge in the tray when you sign in; the bridge connects as soon as you turn on the controller."] = "Uruchamia G7 InputBridge w zasobniku po zalogowaniu; mostek łączy się, gdy tylko włączysz pada.",
         ["Vibration strength"] = "Siła wibracji",
         ["Updates"] = "Aktualizacje",
         ["Installed version: {0}"] = "Zainstalowana wersja: {0}",
-        ["Check for updates when the app starts (once a day)"] = "Sprawdzaj aktualizacje przy uruchomieniu (raz dziennie)",
+        ["Check for updates when the app starts (once a day)"] = "Sprawdzaj przy uruchomieniu (raz dziennie)",
         ["Check now"] = "Sprawdź teraz",
         ["Download and install"] = "Pobierz i zainstaluj",
         ["Updates come from the GitHub releases of Rayekkk/G7Bridge. The installer is checked against the published SHA-256 before it starts."] =
