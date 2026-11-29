@@ -6,11 +6,10 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <!-- Only the interface languages; other framework resource languages are not needed. -->
     <SatelliteResourceLanguages>en;pl;nl</SatelliteResourceLanguages>
-    <UseWindowsForms>true</UseWindowsForms>
-    <!-- WPF draws the window (Fluent theme); WinForms only provides the tray icon. -->
+    <!-- WPF draws the window (Fluent theme); the tray icon uses the shell API directly. -->
     <UseWPF>true</UseWPF>
-    <!-- Fluent ThemeMode and WinForms color mode are marked experimental in .NET 9/10. -->
-    <NoWarn>$(NoWarn);WPF0001;WFO5001</NoWarn>
+    <!-- Fluent ThemeMode is marked experimental in .NET 9/10. -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
     <AssemblyName>G7InputBridge</AssemblyName>
     <ApplicationIcon>../../assets/G7InputBridge.ico</ApplicationIcon>
     <Product>G7 InputBridge</Product>
@@ -22,7 +21,7 @@
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
-    <!-- UseWPF drops the implicit System.IO using (WPF has its own Path type). -->
+    <!-- WPF projects have no implicit System.IO using (WPF has its own Path type). -->
     <Using Include="System.IO" />
   </ItemGroup>
   <ItemGroup>

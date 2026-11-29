@@ -51,9 +51,6 @@ internal static class Program
             UiLanguage.Initialize(CultureInfo.GetCultureInfo(language));
         else if (args.Length!=0 && !trayOnly && !restart && args is not ["--render-ui", _]) return 2;
 
-        ApplicationConfiguration.Initialize();
-        // The tray menu follows the Windows light/dark setting like the WPF window.
-        System.Windows.Forms.Application.SetColorMode(SystemColorMode.System);
         var app=new System.Windows.Application{ShutdownMode=System.Windows.ShutdownMode.OnExplicitShutdown,ThemeMode=System.Windows.ThemeMode.System};
         if (args.Length>=2 && args[0]=="--render-ui")
         {
@@ -76,7 +73,7 @@ internal static class Program
             try { using var show=EventWaitHandle.OpenExisting(MainWindow.ShowSignal); show.Set(); return 0; }
             catch (WaitHandleCannotBeOpenedException)
             {
-                MessageBox.Show(UiLanguage.Text("G7 InputBridge is already in the system tray.","G7 InputBridge staat al in het systeemvak."),"G7 InputBridge");
+                System.Windows.MessageBox.Show(UiLanguage.Text("G7 InputBridge is already in the system tray.","G7 InputBridge staat al in het systeemvak."),"G7 InputBridge");
                 return 1;
             }
         }

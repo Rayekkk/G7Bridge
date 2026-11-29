@@ -9,7 +9,6 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using G7Bridge.Core;
 using L = G7Bridge.Core.UiLanguage;
-using Forms = System.Windows.Forms;
 
 namespace G7Bridge.Windows;
 
@@ -21,9 +20,8 @@ public partial class MainWindow : Window
     internal const string ShowSignal="Local\\G7InputBridge.Show";
     private readonly EventWaitHandle? showSignal;
     private RegisteredWaitHandle? showWait;
-    private readonly Forms.NotifyIcon tray=new(){Text="G7 InputBridge"};
-    private readonly Forms.ToolStripMenuItem autostartItem=new(L.Text("Start with Windows","Starten met Windows")){CheckOnClick=true};
-    private readonly Forms.ToolStripMenuItem pauseItem=new(L.Text("Pause (use controller directly)","Pauzeren (controller direct gebruiken)"));
+    private TrayIcon? tray;
+    private IntPtr menuBitmap;
     private bool steamRunning=true;
     private long nextSteamCheck;
     private readonly DispatcherTimer statusTimer=new(){Interval=TimeSpan.FromMilliseconds(350)};
@@ -31,7 +29,7 @@ public partial class MainWindow : Window
     private readonly bool previewMode;
     private readonly VirtualControllerClient? controller;
     private readonly BatteryAlerts batteryAlerts=new();
-    private bool busy,closing,closeConfirmed,rumbleBusy,autoHide=true,serviceRunning,syncingAutostart;
+    private bool busy,closing,closeConfirmed,rumbleBusy,autoHide=true,serviceRunning;
     private string? lastProblem;
     private ServiceSnapshot? last;
     private TrayView? trayView;
@@ -57,23 +55,9 @@ public partial class MainWindow : Window
 
         controller=new VirtualControllerClient();
         showSignal=new(false,EventResetMode.AutoReset,ShowSignal);
-        tray.Icon=TrayIcons.Create(new(TrayKind.Waiting,null,false));tray.Visible=true;
-        var menu=new Forms.ContextMenuStrip();
-        menu.Items.Add(L.Text("Open G7 InputBridge","G7 InputBridge openen"),null,(_,_)=>ShowWindow());
-        menu.Items.Add(L.Text("Settings","Instellingen"),null,(_,_)=>{ShowWindow();ShowPage(settingsPage:true);});
-        menu.Items.Add(L.Text("Turn off","Uitschakelen"),null,async(_,_)=>await Toggle(false));
-        pauseItem.Click+=async(_,_)=>await TogglePause();
-        menu.Items.Add(pauseItem);
-        menu.Items.Add(autostartItem);
-        menu.Items.Add(L.Text("Exit","Afsluiten"),null,(_,_)=>Close());
-        menu.Opening+=(_,_)=>{
-            SyncAutostart();
-            bool paused=Current && last!.Paused;
-            pauseItem.Text=paused?L.Text("Resume the bridge","Bridge hervatten"):L.Text("Pause (use controller directly)","Pauzeren (controller direct gebruiken)");
-            pauseItem.Enabled=serviceRunning && Current && !busy;
-        };
-        tray.ContextMenuStrip=menu;tray.DoubleClick+=(_,_)=>ShowWindow();
-        autostartItem.CheckedChanged+=(_,_)=>{if(!syncingAutostart){TrySetAutostart(autostartItem.Checked,this);SyncAutostart();}};
+        tray=new TrayIcon();menuBitmap=TrayIcons.CreateMenuBitmap();
+        tray.Update(TrayIcons.CreateHandle(new(TrayKind.Waiting,null,false)),"G7 InputBridge");
+        tray.Activated+=ShowWindow;tray.MenuItems=TrayMenu;
         Power.Click+=async(_,_)=>await Toggle(GetState()!=ServiceControllerStatus.Running);
         Pause.Click+=async(_,_)=>await TogglePause();
         PageSwitch.Click+=(_,_)=>ShowPage(settingsPage:SettingsView.Visibility!=Visibility.Visible);
@@ -83,7 +67,7 @@ public partial class MainWindow : Window
         IsVisibleChanged+=(_,_)=>{inputTimer.IsEnabled=IsVisible;UpdateReadback();};
         Closing+=OnClosing;
         statusTimer.Tick+=(_,_)=>RefreshStatus();inputTimer.Tick+=(_,_)=>UpdateReadback();
-        statusTimer.Start();Autostart.InitializeOnce();SyncAutostart();
+        statusTimer.Start();Autostart.InitializeOnce();
         // Windows sign-out/shutdown: never hold it up (see OnSessionEnding).
         System.Windows.Application.Current.SessionEnding+=OnSessionEnding;
         // Steam's desktop layout may send Enter/Space/arrows; they must not press our buttons.
@@ -204,11 +188,10 @@ public partial class MainWindow : Window
             TrayView.From(serviceRunning,current,Ready,current?last!.Attention:"",current?last!.Battery:null,current && last!.Charging,current && last!.Paused);
         if(view!=trayView) {
             trayView=view;
-            var old=tray.Icon;tray.Icon=TrayIcons.Create(view);old?.Dispose();
-            tray.Text=view.Tooltip;
+            tray?.Update(TrayIcons.CreateHandle(view),view.Tooltip);
         }
         if(batteryAlerts.Observe(current?last!.Battery:null,current && last!.Charging) is not null && last?.Battery is byte battery)
-            Notify(string.Format(L.Text("Controller battery at {0}%","Accu van de controller op {0}%"),battery),L.Text("Charge the G7 Pro soon.","Laad de G7 Pro binnenkort op."),Forms.ToolTipIcon.Warning);
+            Notify(string.Format(L.Text("Controller battery at {0}%","Accu van de controller op {0}%"),battery),L.Text("Charge the G7 Pro soon.","Laad de G7 Pro binnenkort op."));
         // A cause that persists for five seconds is announced once while the window is hidden,
         // and not again until the bridge has worked; retry cycles briefly clear the service's cause.
         string attention=view.Kind==TrayKind.Attention?lastProblem??last?.Attention??"":"";
@@ -216,20 +199,35 @@ public partial class MainWindow : Window
         if(Ready)notifiedAttention="";
         else if(attention.Length!=0 && attention!=notifiedAttention && !IsVisible && Environment.TickCount64-attentionSince>=5000) {
             notifiedAttention=attention;
-            Notify(L.Text("G7 InputBridge needs attention","G7 InputBridge heeft aandacht nodig"),Details.Text,Forms.ToolTipIcon.Warning);
+            Notify(L.Text("G7 InputBridge needs attention","G7 InputBridge heeft aandacht nodig"),Details.Text);
         }
     }
-    private void Notify(string title,string text,Forms.ToolTipIcon icon)
+    private void Notify(string title,string text)
     {
-        if(!previewMode && !closing)tray.ShowBalloonTip(10000,title,text.Length==0?title:text,icon);
+        if(!previewMode && !closing)tray?.Notify(title,text.Length==0?title:text);
     }
-    private void SyncAutostart()
+    // Built each time the menu opens, so it always shows the current state.
+    private IReadOnlyList<TrayMenuItem> TrayMenu()
     {
-        if(previewMode)return;
-        syncingAutostart=true;
-        try {autostartItem.Checked=Autostart.Enabled;autostartItem.Enabled=Autostart.Available;}
-        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) {autostartItem.Enabled=false;}
-        finally {syncingAutostart=false;}
+        bool autostartOn=false,autostartAvailable=false;
+        try {autostartOn=Autostart.Enabled;autostartAvailable=Autostart.Available;}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        var items=new List<TrayMenuItem> {
+            new("G7 InputBridge",ShowWindow,Bitmap:menuBitmap),
+            TrayMenuItem.Line,
+            new(Phase.Text.Length==0?"G7 InputBridge":Phase.Text,Enabled:false),
+        };
+        if(serviceRunning && Current && last?.Battery is byte battery)
+            items.Add(new(string.Format(last.Charging?L.Text("Battery: {0}% · charging","Accu: {0}% · opladen"):L.Text("Battery: {0}%","Accu: {0}%"),battery),Enabled:false));
+        items.Add(TrayMenuItem.Line);
+        if(serviceRunning)items.Add(new(Current && last!.Paused?L.Text("Resume the bridge","Bridge hervatten"):L.Text("Pause (use controller directly)","Pauzeren (controller direct gebruiken)"),
+            ()=>_=TogglePause(),Enabled:Current && !busy));
+        items.Add(new(serviceRunning?L.Text("Turn off the bridge","Bridge uitzetten"):L.Text("Turn on the bridge","Bridge aanzetten"),()=>_=Toggle(!serviceRunning),Enabled:!busy));
+        items.Add(new(L.Text("Settings","Instellingen"),()=>{ShowWindow();ShowPage(settingsPage:true);}));
+        items.Add(new(L.Text("Start with Windows","Starten met Windows"),()=>TrySetAutostart(!autostartOn,this),Enabled:autostartAvailable,Checked:autostartOn));
+        items.Add(TrayMenuItem.Line);
+        items.Add(new(L.Text("Exit G7 InputBridge","G7 InputBridge afsluiten"),Close));
+        return items;
     }
     internal static void TrySetAutostart(bool enabled,Window owner)
     {
@@ -343,7 +341,7 @@ public partial class MainWindow : Window
         // Request the stop and let Windows continue; the service removes its hiding rule itself.
         try {if(GetState() is { } state && state!=ServiceControllerStatus.Stopped && state!=ServiceControllerStatus.StopPending){using var svc=new ServiceController(ServiceFiles.Name);svc.Stop(stopDependentServices:false);}}
         catch(Exception ex) when(ex is InvalidOperationException or Win32Exception) { }
-        closing=closeConfirmed=true;tray.Visible=false;
+        closing=closeConfirmed=true;tray?.Dispose();
     }
 
     private async void OnClosing(object? sender,CancelEventArgs e)
@@ -363,11 +361,13 @@ public partial class MainWindow : Window
         } catch(Exception ex){System.Windows.MessageBox.Show(this,L.Text("The service could not be stopped cleanly: ","De dienst kon niet netjes worden gestopt: ")+ex.Message,"G7 InputBridge");}
         try {if(controller is not null)await controller.StopAsync();} catch(Exception) { /* read-back monitor only */ }
         finally{
-            tray.Visible=false;tray.Icon?.Dispose();tray.Dispose();
+            tray?.Dispose();if(menuBitmap!=IntPtr.Zero)DeleteObject(menuBitmap);
             showWait?.Unregister(null);showSignal?.Dispose();
             closeConfirmed=true;Close();System.Windows.Application.Current.Shutdown();
         }
     }
+
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr handle);
 
     // --render-ui: sample frames for layout review, rendered without touching the controller or service.
     internal void RenderPreview(string path)

@@ -2,13 +2,6 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using G7Bridge.Core;
-// WinForms (tray icon) brings System.Drawing into scope; this file draws with WPF types.
-using Point=System.Windows.Point;
-using Size=System.Windows.Size;
-using Brush=System.Windows.Media.Brush;
-using Brushes=System.Windows.Media.Brushes;
-using Pen=System.Windows.Media.Pen;
-using FontFamily=System.Windows.Media.FontFamily;
 
 namespace G7Bridge.Windows;
 

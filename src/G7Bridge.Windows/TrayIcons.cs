@@ -1,82 +1,103 @@
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using G7Bridge.Core;
 
 namespace G7Bridge.Windows;
 
-// Draws the tray battery glyph. Icons are built as in-memory PNG ICO files, so
-// no GDI icon handles need manual destruction.
+// Tray and menu images drawn with WPF: the app icon with a status dot. Off and paused
+// dim the icon; low battery turns the dot red.
 internal static class TrayIcons
 {
-    private static readonly Color Active=Color.FromArgb(46,157,82),Waiting=Color.FromArgb(138,143,152),
-        Off=Color.FromArgb(120,138,143,152),Attention=Color.FromArgb(217,130,43),Low=Color.FromArgb(214,69,69);
-    private static readonly int[] Sizes=[16,20,24,32,48];
-    internal static Icon Create(TrayView view)
+    private static readonly BitmapImage AppIcon=Load();
+    private static BitmapImage Load()
     {
-        var images=Sizes.Select(size=>{using var bitmap=Draw(view,size);using var png=new MemoryStream();bitmap.Save(png,ImageFormat.Png);return png.ToArray();}).ToArray();
-        using var ico=new MemoryStream();using var writer=new BinaryWriter(ico);
-        writer.Write((ushort)0);writer.Write((ushort)1);writer.Write((ushort)Sizes.Length);
-        int offset=6+16*Sizes.Length;
-        for(int i=0;i<Sizes.Length;i++) {
-            writer.Write((byte)Sizes[i]);writer.Write((byte)Sizes[i]);writer.Write((byte)0);writer.Write((byte)0);
-            writer.Write((ushort)1);writer.Write((ushort)32);writer.Write(images[i].Length);writer.Write(offset);offset+=images[i].Length;
+        var image=new BitmapImage(new Uri("pack://application:,,,/AppIcon.png"));
+        image.Freeze();return image;
+    }
+    private static readonly Color Active=Color.FromRgb(46,177,96),Waiting=Color.FromRgb(150,155,163),
+        Attention=Color.FromRgb(240,150,40),Low=Color.FromRgb(224,72,72),Paused=Color.FromRgb(96,150,240);
+
+    internal static int SmallIconSize=>Math.Max(16,GetSystemMetricsForDpi(49,GetDpiForSystem())); // SM_CXSMICON
+
+    // Returns an HICON the caller owns (TrayIcon destroys it).
+    internal static IntPtr CreateHandle(TrayView view)
+    {
+        int size=SmallIconSize;
+        byte[] png=Png(Draw(view,size));
+        return CreateIconFromResourceEx(png,png.Length,true,0x00030000,size,size,0);
+    }
+
+    internal static BitmapSource Draw(TrayView view,int size)
+    {
+        var visual=new DrawingVisual();
+        using(var g=visual.RenderOpen()) {
+            bool dim=view.Kind is TrayKind.Off or TrayKind.Paused;
+            if(dim)g.PushOpacity(0.55);
+            g.DrawImage(AppIcon,new Rect(0,0,size,size));
+            if(dim)g.Pop();
+            Color? dot=view.Kind switch {
+                TrayKind.Active=>view.Battery is <=20 && !view.Charging?Low:Active,
+                TrayKind.Attention=>Attention,TrayKind.Paused=>Paused,TrayKind.Waiting=>Waiting,_=>null
+            };
+            if(dot is { } color) {
+                double r=Math.Max(3,size*0.2),cx=size-r-0.5,cy=size-r-0.5;
+                // A dark ring keeps the dot readable on light and dark taskbars.
+                g.DrawEllipse(new SolidColorBrush(color),new Pen(new SolidColorBrush(Color.FromArgb(230,20,20,24)),Math.Max(1,size/16.0)),new Point(cx,cy),r,r);
+            }
         }
-        foreach(var image in images)writer.Write(image);
-        writer.Flush();ico.Position=0;
-        return new Icon(ico,SystemInformation.SmallIconSize);
+        var bitmap=new RenderTargetBitmap(size,size,96,96,PixelFormats.Pbgra32);
+        bitmap.Render(visual);bitmap.Freeze();return bitmap;
     }
-    internal static Bitmap Draw(TrayView view,int size)
+
+    // 32-bit premultiplied DIB for a menu item image; kept for the app's lifetime.
+    internal static IntPtr CreateMenuBitmap()
     {
-        var bitmap=new Bitmap(size,size,PixelFormat.Format32bppArgb);
-        using var g=Graphics.FromImage(bitmap);
-        g.SmoothingMode=SmoothingMode.AntiAlias;g.PixelOffsetMode=PixelOffsetMode.HighQuality;
-        var color=view.Kind switch {
-            TrayKind.Active=>view.Battery is <=20 && !view.Charging?Low:Active,
-            TrayKind.Attention=>Attention,TrayKind.Off or TrayKind.Paused=>Off,_=>Waiting
-        };
-        float unit=size/16f,stroke=Math.Max(1.25f,1.5f*unit);
-        var body=new RectangleF(unit+stroke/2,4*unit+stroke/2,12.5f*unit-stroke,8*unit-stroke);
-        using(var pen=new Pen(color,stroke))g.DrawRectangle(pen,body.X,body.Y,body.Width,body.Height);
-        using(var brush=new SolidBrush(color)) {
-            g.FillRectangle(brush,13.5f*unit,6.5f*unit,1.5f*unit,3*unit);
-            float gap=Math.Max(0.5f,0.75f*unit)+stroke/2;
-            var inner=RectangleF.Inflate(body,-gap,-gap);
-            float level=view.Kind switch {TrayKind.Active=>Math.Max((view.Battery??100)/100f,0.12f),TrayKind.Attention=>1f,_=>0f};
-            if(level>0)g.FillRectangle(brush,inner.X,inner.Y,inner.Width*level,inner.Height);
-        }
-        if(view.Kind==TrayKind.Attention)DrawMark(g,unit);
-        else if(view.Kind==TrayKind.Active && view.Charging)DrawBolt(g,unit);
-        return bitmap;
+        int size=SmallIconSize;
+        var visual=new DrawingVisual();
+        using(var g=visual.RenderOpen())g.DrawImage(AppIcon,new Rect(0,0,size,size));
+        var bitmap=new RenderTargetBitmap(size,size,96,96,PixelFormats.Pbgra32);bitmap.Render(visual);
+        var header=new BITMAPINFOHEADER{biSize=Marshal.SizeOf<BITMAPINFOHEADER>(),biWidth=size,biHeight=-size,biPlanes=1,biBitCount=32};
+        IntPtr dib=CreateDIBSection(IntPtr.Zero,ref header,0,out IntPtr bits,IntPtr.Zero,0);
+        if(dib!=IntPtr.Zero)bitmap.CopyPixels(new Int32Rect(0,0,size,size),bits,size*size*4,size*4);
+        return dib;
     }
-    private static void DrawBolt(Graphics g,float unit)
+
+    private static byte[] Png(BitmapSource image)
     {
-        PointF[] bolt=[new(8.4f*unit,5.3f*unit),new(5.8f*unit,8.4f*unit),new(7.5f*unit,8.4f*unit),new(6.8f*unit,10.7f*unit),new(9.6f*unit,7.4f*unit),new(7.9f*unit,7.4f*unit)];
-        // An outline only helps where there are enough pixels to show it.
-        if(unit>=1.5f){using var outline=new Pen(Color.FromArgb(40,40,40),unit*0.75f);g.DrawPolygon(outline,bolt);}
-        g.FillPolygon(Brushes.White,bolt);
+        var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(image));
+        using var stream=new MemoryStream();encoder.Save(stream);return stream.ToArray();
     }
-    private static void DrawMark(Graphics g,float unit)
-    {
-        using var font=new Font("Segoe UI",7f*unit,FontStyle.Bold,GraphicsUnit.Pixel);
-        using var format=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center};
-        g.DrawString("!",font,Brushes.White,new RectangleF(0,3.5f*unit,14f*unit,9f*unit),format);
-    }
+
     // Layout check only: every state at 16 and 32 px on a dark and a light taskbar.
     internal static void RenderSheet(string path)
     {
         TrayView[] views=[new(TrayKind.Off,null,false),new(TrayKind.Waiting,null,false),new(TrayKind.Active,64,false),
-            new(TrayKind.Active,15,false),new(TrayKind.Active,40,true),new(TrayKind.Attention,null,false)];
-        const int cell=40,band=60;
-        using var sheet=new Bitmap(views.Length*cell+8,band*2,PixelFormat.Format32bppArgb);
-        using var g=Graphics.FromImage(sheet);
-        Color[] backgrounds=[Color.FromArgb(32,32,32),Color.FromArgb(243,243,243)];
-        for(int b=0;b<backgrounds.Length;b++) {
-            using(var brush=new SolidBrush(backgrounds[b]))g.FillRectangle(brush,0,b*band,sheet.Width,band);
-            for(int i=0;i<views.Length;i++) {
-                using var small=Draw(views[i],16);g.DrawImageUnscaled(small,4+i*cell,b*band+4);
-                using var large=Draw(views[i],32);g.DrawImageUnscaled(large,4+i*cell,b*band+24);
+            new(TrayKind.Active,15,false),new(TrayKind.Paused,null,false),new(TrayKind.Attention,null,false)];
+        const int cell=44,band=64;
+        var visual=new DrawingVisual();
+        using(var g=visual.RenderOpen()) {
+            Color[] backgrounds=[Color.FromRgb(32,32,32),Color.FromRgb(243,243,243)];
+            for(int b=0;b<backgrounds.Length;b++) {
+                g.DrawRectangle(new SolidColorBrush(backgrounds[b]),null,new Rect(0,b*band,views.Length*cell+8,band));
+                for(int i=0;i<views.Length;i++) {
+                    g.DrawImage(Draw(views[i],16),new Rect(4+i*cell,b*band+4,16,16));
+                    g.DrawImage(Draw(views[i],32),new Rect(4+i*cell,b*band+26,32,32));
+                }
             }
         }
-        sheet.Save(path,ImageFormat.Png);
+        var sheet=new RenderTargetBitmap(views.Length*cell+8,band*2,96,96,PixelFormats.Pbgra32);sheet.Render(visual);
+        File.WriteAllBytes(path,Png(sheet));
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BITMAPINFOHEADER
+    {
+        public int biSize,biWidth,biHeight;public short biPlanes,biBitCount;public int biCompression,biSizeImage,biXPelsPerMeter,biYPelsPerMeter,biClrUsed,biClrImportant;
+    }
+    [DllImport("user32.dll")] private static extern IntPtr CreateIconFromResourceEx(byte[] data,int size,bool icon,int version,int cx,int cy,uint flags);
+    [DllImport("user32.dll")] private static extern int GetSystemMetricsForDpi(int index,uint dpi);
+    [DllImport("user32.dll")] private static extern uint GetDpiForSystem();
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateDIBSection(IntPtr hdc,ref BITMAPINFOHEADER header,uint usage,out IntPtr bits,IntPtr section,uint offset);
 }
