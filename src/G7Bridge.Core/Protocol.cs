@@ -131,6 +131,7 @@ public static class ButtonLearning
             throw new ArgumentException("Onvolledige instellingen.");
         if(!double.IsFinite(settings.GyroCountsPerDps) || settings.GyroCountsPerDps<=0 || settings.GyroCountsPerDps>32768 ||
            !double.IsFinite(settings.GyroAlignXDegrees) || Math.Abs(settings.GyroAlignXDegrees)>45 ||
+           !double.IsFinite(settings.GyroSmoothingDps) || settings.GyroSmoothingDps<0 || settings.GyroSmoothingDps>500 ||
            !double.IsFinite(settings.AccelCountsPerG) || settings.AccelCountsPerG<=0 || settings.AccelCountsPerG>65536 ||
            settings.GyroBias.Any(v=>!double.IsFinite(v) || Math.Abs(v)>32768) ||
            !settings.AxisOrder.Order().SequenceEqual(new[]{0,1,2}) || settings.AxisSign.Any(v=>v!=1 && v!=-1))

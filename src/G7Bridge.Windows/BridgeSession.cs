@@ -33,6 +33,9 @@ internal sealed class BridgeSession : IAsyncDisposable
     // While the gyro diagnostics are armed: raw telemetry motion, written to gyro-trace.csv when disarmed.
     private readonly System.Text.StringBuilder gyroTrace=new();
     private int gyroTraceLines;
+    private const int TraceLimit=400_000;
+    private static readonly int[] TraceBytes=[5,6,7,8,51,52,53,54];
+    public bool GyroArmed {get{lock(sync)return gyroMeter.Armed;}}
     private long nextMotionReport;
     public event Action<string>? Log;
     // Vibration strength applied to the physical motors (0-100 %), set by the service.
@@ -202,14 +205,31 @@ internal sealed class BridgeSession : IAsyncDisposable
             if(gyroMeter.Sample(t.GX,t.GY,t.GZ,t.AX,t.AY,t.AZ,now) is string turn)Log?.Invoke(turn);
             if(gyroMeter.Armed) {
                 motionDiagnostics.Sample(t.GY,now);
-                if(gyroTraceLines++<20_000)gyroTrace.Append(now).Append(',').Append(t.GX).Append(',').Append(t.GY).Append(',').Append(t.GZ).Append(',').Append(t.AX).Append(',').Append(t.AY).Append(',').Append(t.AZ).Append('\n');
+                // T rows: raw motion, then the controller's processed sticks (bytes 5-8) and raw sticks (51-54).
+                if(gyroTraceLines++<TraceLimit) {
+                    gyroTrace.Append("T,").Append(clock.Elapsed.Ticks/10).Append(',').Append(t.GX).Append(',').Append(t.GY).Append(',').Append(t.GZ).Append(',').Append(t.AX).Append(',').Append(t.AY).Append(',').Append(t.AZ);
+                    foreach(int at in TraceBytes)gyroTrace.Append(',').Append(t.Report[at]);
+                    gyroTrace.Append('\n');
+                }
                 if(now>=nextMotionReport){if(nextMotionReport!=0)Log?.Invoke(motionDiagnostics.Summary());motionDiagnostics.Reset();nextMotionReport=now+10_000;}
             }
         }
-        else if(G7Protocol.TryGamepad(packet,out var gip))race.Gip(gip.Buttons,now);
+        else if(G7Protocol.TryGamepad(packet,out var gip)) {
+            race.Gip(gip.Buttons,now);
+            // P rows: the Windows reading of the sticks, which carries the controller's own gyro-to-stick output.
+            if(gyroMeter.Armed && gyroTraceLines++<TraceLimit)
+                gyroTrace.Append("P,").Append(clock.Elapsed.Ticks/10).Append(',').Append(gip.LX).Append(',').Append(gip.LY).Append(',').Append(gip.RX).Append(',').Append(gip.RY).Append('\n');
+        }
         if(packets<=5)Log?.Invoke($"Received: {packet.Length} bytes, report {packet[0]:X2}.");
     }
 
+    // Caller holds the lock. T: us,gx,gy,gz,ax,ay,az,lx8,ly8,rx8,ry8,rawlx,rawly,rawrx,rawry. P: us,lx,ly,rx,ry.
+    private void SaveTrace()
+    {
+        if(gyroTraceLines==0)return;
+        try {File.WriteAllText(Path.Combine(ServiceFiles.DirectoryPath,"gyro-trace.csv"),gyroTrace.ToString());}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {Log?.Invoke("Gyro trace not saved: "+ex.Message);}
+    }
     private PadConfigurator NewPad()=>new(){Log=message=>Log?.Invoke(message)};
     // From the service (PadCommands). Answers what happened, for the service log.
     public string PadCommand(int code)
@@ -217,10 +237,7 @@ internal sealed class BridgeSession : IAsyncDisposable
         lock(sync) {
             if(code is ServiceCommands.GyroMeterOn or ServiceCommands.GyroMeterOff) {
                 gyroMeter.Armed=code==ServiceCommands.GyroMeterOn;
-                if(!gyroMeter.Armed && gyroTraceLines!=0) {
-                    try {File.WriteAllText(Path.Combine(ServiceFiles.DirectoryPath,"gyro-trace.csv"),"ms,gx,gy,gz,ax,ay,az\n"+gyroTrace);}
-                    catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {Log?.Invoke("Gyro trace not saved: "+ex.Message);}
-                }
+                if(!gyroMeter.Armed)SaveTrace();
                 gyroTrace.Clear();gyroTraceLines=0;
                 return gyroMeter.Armed?"Gyro turn measurement armed: keep the controller still, turn it, then keep it still for a second.":"Gyro turn measurement off.";
             }

@@ -774,6 +774,15 @@ var tests = new (string Name, Action Body)[] {
         var text=d.Summary();
         True(text.Contains("gaps over 24 ms 2, over 40 ms 1")&&text.Contains("longest 50 ms")&&text.Contains("largest step 220 counts, 1 steps"));
     }),
+    ("Slow gyro samples are averaged over three while fast turns pass unchanged and the total turn is kept", () => {
+        var smoothing=new GyroSmoothing();double threshold=new BridgeSettings().GyroSmoothingDps*16.384;
+        short[] zigzag=[-123,33,-134,35,-120,30,0,0];var output=zigzag.Select(v=>smoothing.Apply(new MotionState(v,0,0,0,0,0),threshold).GX).ToArray();
+        True(output.Skip(2).Take(4).All(v=>v is >-80 and <-15));   // the flips of sign are gone
+        True(Math.Abs(output.Sum(v=>(int)v)-zigzag.Sum(v=>(int)v))<=3);   // nothing lost
+        smoothing.Reset();
+        Equal((short)2000,smoothing.Apply(new MotionState(2000,0,0,0,0,0),threshold).GX);   // 122 deg/s: direct
+        Equal((short)50,new GyroSmoothing().Apply(new MotionState(50,0,0,0,0,0),0).GX);    // 0 = off
+    }),
     ("Controller setting service codes are unique user codes that do not overlap other commands", () => {
         var codes=PadCommands.Codes.ToArray();
         Equal(codes.Length,codes.Distinct().Count());
@@ -785,6 +794,7 @@ var tests = new (string Name, Action Body)[] {
     }),
     ("Gyro conversion removes bias, uses physical scales and clamps", () => {
         var s=new BridgeSettings { GyroCountsPerDps=16, GyroBias=[16,0,0], GyroAlignXDegrees=0 };
+        Throws(()=>ButtonLearning.Validate(new BridgeSettings{GyroSmoothingDps=-1}));
         // Flat on a table: gravity on G7 Y, a turn on G7 Y; Triton wants both on Z and roll negated on Y.
         var t=new Telemetry(32,48,16,0,8192,0,50,false,default,TelemetryFrame());
         var m=MotionConversion.Convert(t,s);

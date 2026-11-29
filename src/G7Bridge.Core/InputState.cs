@@ -10,6 +10,10 @@ public sealed class InputState
     private PadState? gamepad;
     private long telemetryTime,gamepadTime;
     private readonly GyroOrientation orientation=new();
+    private readonly GyroSmoothing smoothing=new();
+    private Telemetry? smoothedFrom;
+    private long smoothedAt=-1;
+    private MotionState smoothed;
     // Telemetry arrives about every 16 ms; this tolerates one or two lost samples.
     public const long MotionFreshMilliseconds=40;
     public const long LinkLostMilliseconds=500;
@@ -67,13 +71,43 @@ public sealed class InputState
             // Gyro is a rate that Steam integrates over time: repeating a stale sample for the
             // whole 150 ms button window would keep turning the camera after a dropout.
             if(milliseconds-telemetryTime<=MotionFreshMilliseconds) {
-                motion=MotionConversion.Convert(telemetry,settings);
-                orientation.Update(motion,telemetryTime);
+                // Once per G7 sample: snapshots repeat it at the output rate.
+                if(!ReferenceEquals(smoothedFrom,telemetry)) {
+                    if(smoothedAt<0 || telemetryTime-smoothedAt>MotionFreshMilliseconds)smoothing.Reset();
+                    smoothed=smoothing.Apply(MotionConversion.Convert(telemetry,settings),settings.GyroSmoothingDps*16.384);
+                    smoothedFrom=telemetry;smoothedAt=telemetryTime;
+                    orientation.Update(smoothed,telemetryTime);
+                }
+                motion=smoothed;
             }
         }
         return new(pad,motion,motionFresh,padFresh,orientation.Value);
     }
-    public void Reset() { telemetry=null;gamepad=null;ExpectTelemetry=true;orientation.Reset();FastAllowed=Demoted=0;windowsButtons=0;Array.Clear(windowsChangedAt); }
+    public void Reset() { telemetry=null;gamepad=null;ExpectTelemetry=true;orientation.Reset();smoothing.Reset();smoothedFrom=null;smoothedAt=-1;FastAllowed=Demoted=0;windowsButtons=0;Array.Clear(windowsChangedAt); }
+}
+
+// The G7's telemetry carries unfiltered 62.5 Hz gyro samples. Its own gyro-to-stick output, recorded
+// next to them, matches their three-sample average (rms error 9 counts against 20 unfiltered), so the
+// same average is applied here. Soft tiering keeps it for slow turns only: above the threshold the
+// sample passes unchanged and without delay, and the total rotation is always preserved.
+public sealed class GyroSmoothing
+{
+    private readonly double[,] history = new double[2, 3];
+    public MotionState Apply(MotionState m, double thresholdCounts)
+    {
+        if (thresholdCounts <= 0) return m;
+        double magnitude = Math.Sqrt((double)m.GX * m.GX + (double)m.GY * m.GY + (double)m.GZ * m.GZ);
+        double direct = Math.Clamp((magnitude - thresholdCounts / 2) / (thresholdCounts / 2), 0, 1);
+        double[] g = [m.GX, m.GY, m.GZ], output = new double[3];
+        for (int k = 0; k < 3; k++) {
+            double slow = g[k] * (1 - direct);
+            output[k] = g[k] * direct + (slow + history[0, k] + history[1, k]) / 3;
+            history[1, k] = history[0, k]; history[0, k] = slow;
+        }
+        return m with { GX = Round(output[0]), GY = Round(output[1]), GZ = Round(output[2]) };
+    }
+    public void Reset() => Array.Clear(history);
+    private static short Round(double v) => (short)Math.Clamp(Math.Round(v), short.MinValue, short.MaxValue);
 }
 
 public sealed class GyroOrientation

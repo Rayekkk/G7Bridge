@@ -109,11 +109,15 @@ internal sealed class ControllerService : ServiceBase
     private static volatile int rumblePercent=100;
     // Controller setting requests, handled by the running session.
     private static readonly System.Collections.Concurrent.ConcurrentQueue<int> padCommands=new();
+    // Gyro diagnostics stay armed across reconnects until switched off.
+    private static volatile bool gyroDiagnostics;
     protected override void OnCustomCommand(int command)
     {
         if(command==ServiceCommands.Pause){paused=true;ServiceFiles.Log("Paused from the app.");}
         else if(command==ServiceCommands.Resume){paused=false;ServiceFiles.Log("Resumed from the app.");}
         else if(command is PadCommands.Refresh or ServiceCommands.GyroMeterOn or ServiceCommands.GyroMeterOff || PadCommands.Parse(command) is not null) {
+            if(command==ServiceCommands.GyroMeterOn)gyroDiagnostics=true;
+            else if(command==ServiceCommands.GyroMeterOff)gyroDiagnostics=false;
             if(padCommands.Count<8)padCommands.Enqueue(command);
         }
         else if(ServiceCommands.RumblePercent(command) is int percent) {
@@ -224,6 +228,7 @@ internal sealed class ControllerService : ServiceBase
                                 if(s.TelemetryPackets>0)received=true;
                                 session.RumblePercent=rumblePercent;
                                 while(padCommands.TryDequeue(out int padCommand))ServiceFiles.Log(session.PadCommand(padCommand));
+                                if(gyroDiagnostics && !session.GyroArmed)ServiceFiles.Log(session.PadCommand(ServiceCommands.GyroMeterOn));
                                 if(s.Input.HasTelemetry && combo.Observe(s.Input.Pad.Buttons,started.ElapsedMilliseconds)) {
                                     paused=!paused;ServiceFiles.Log(paused?"Paused with View + Menu.":"Resumed with View + Menu.");
                                 }
