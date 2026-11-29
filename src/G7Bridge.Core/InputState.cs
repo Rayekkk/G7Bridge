@@ -126,29 +126,50 @@ public sealed class ButtonRace
 public sealed class GyroTurnMeter
 {
     public const int StillCounts = 60, StillMilliseconds = 1000, MinimumIntegral = 500;
-    private readonly double[] bias = new double[3], sum = new double[3];
-    private int restSamples;
+    // Below this the gravity direction barely changes (a turn about the vertical).
+    public const double MinimumTiltDegrees = 20;
+    private readonly double[] bias = new double[3], sum = new double[3], restAccel = new double[3], endAccel = new double[3];
+    private int restSamples, endSamples;
     private long last = -1, stillSince = -1, turnStarted = -1;
     public bool Armed { get; set; }
-    public string? Sample(short gx, short gy, short gz, long now)
+    public string? Sample(short gx, short gy, short gz, short ax, short ay, short az, long now)
     {
         if (!Armed) return null;
-        double[] g = [gx, gy, gz];
+        double[] g = [gx, gy, gz], a = [ax, ay, az];
         double dt = last < 0 ? 0 : Math.Min(now - last, 100) / 1000.0;
         last = now;
-        if (restSamples == 0) { for (int i = 0; i < 3; i++) bias[i] = g[i]; restSamples = 1; return null; }
+        if (restSamples == 0) { g.CopyTo(bias, 0); a.CopyTo(restAccel, 0); restSamples = 1; return null; }
         bool still = Enumerable.Range(0, 3).All(i => Math.Abs(g[i] - bias[i]) < StillCounts);
         if (turnStarted < 0) {
-            if (still) { restSamples++; for (int i = 0; i < 3; i++) bias[i] += (g[i] - bias[i]) / Math.Min(restSamples, 200); return null; }
+            if (still) {
+                restSamples++;
+                for (int i = 0; i < 3; i++) { double w = 1.0 / Math.Min(restSamples, 200); bias[i] += (g[i] - bias[i]) * w; restAccel[i] += (a[i] - restAccel[i]) * w; }
+                return null;
+            }
             turnStarted = now; stillSince = -1; Array.Clear(sum);
         }
         for (int i = 0; i < 3; i++) sum[i] += (g[i] - bias[i]) * dt;
         if (!still) { stillSince = -1; return null; }
-        if (stillSince < 0) stillSince = now;
+        if (stillSince < 0) { stillSince = now; endSamples = 0; Array.Clear(endAccel); }
+        endSamples++; for (int i = 0; i < 3; i++) endAccel[i] += a[i];
         if (now - stillSince < StillMilliseconds) return null;
         double seconds = (stillSince - turnStarted) / 1000.0;
         turnStarted = -1;
+        double[] end = endAccel.Select(v => v / endSamples).ToArray(), before = (double[])restAccel.Clone();
+        end.CopyTo(restAccel, 0); restSamples = 2;   // the new pose is the next turn's start
+        double size = Length(sum);
         if (sum.Max(Math.Abs) < MinimumIntegral) return null;
-        return $"Gyro turn over {seconds:0.0} s: raw integral X {sum[0]:0}, Y {sum[1]:0}, Z {sum[2]:0} count*s (rest bias {bias[0]:0.0}, {bias[1]:0.0}, {bias[2]:0.0}). For a 360 degree turn, counts per degree/second = |integral| / 360.";
+        string text = FormattableString.Invariant($"Gyro turn over {seconds:0.0} s: raw integral X {sum[0]:0}, Y {sum[1]:0}, Z {sum[2]:0} count*s (rest bias {bias[0]:0.0}, {bias[1]:0.0}, {bias[2]:0.0}).");
+        double tilt = Angle(before, end);
+        if (tilt < MinimumTiltDegrees) return text + " Gravity barely moved: for a flat 360 degree turn, counts per degree/second = |integral| / 360.";
+        // Gravity is fixed in the world, so in the controller's frame it turns the opposite way.
+        double[] axis = Cross(end, before), gyroAxis = sum.Select(v => v / size).ToArray();
+        double axisLength = Length(axis);
+        axis = axis.Select(v => v / axisLength).ToArray();
+        return text + FormattableString.Invariant($" Gravity turned {tilt:0.0} degrees about ({axis[0]:0.000}, {axis[1]:0.000}, {axis[2]:0.000}); the gyro measured {size / tilt:0.00} counts per degree/second about ({gyroAxis[0]:0.000}, {gyroAxis[1]:0.000}, {gyroAxis[2]:0.000}), {Angle(axis, gyroAxis):0.0} degrees apart.");
     }
+    private static double Length(double[] v) => Math.Sqrt(v.Sum(x => x * x));
+    private static double[] Cross(double[] p, double[] q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+    private static double Angle(double[] p, double[] q) =>
+        Math.Acos(Math.Clamp(p.Zip(q, (x, y) => x * y).Sum() / (Length(p) * Length(q)), -1, 1)) * 180 / Math.PI;
 }

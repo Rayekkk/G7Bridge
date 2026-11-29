@@ -31,6 +31,9 @@ public sealed class BridgeSettings
     // Measured: a 360 degree turn integrates to about 5120 count*s, i.e. 14.2 counts per deg/s, which
     // is the ST LSM6DS ±2000 dps sensitivity of 70 mdps per count. The often quoted 16 undercounts 11%.
     public double GyroCountsPerDps { get; set; } = 1000.0 / 70;
+    // Measured on five flat 360 degree turns: the rotation shows 14% on Z while gravity has none,
+    // a fixed 8.1 degree tilt of the gyro about X (atan(724/5068)) against the accelerometer.
+    public double GyroAlignXDegrees { get; set; } = 8.1;
     public double AccelCountsPerG { get; set; } = 8192.0;
     public double[] GyroBias { get; set; } = [0, 0, 0];
     // The G7 reports X pitch, Y yaw, Z roll (DS4/SDL order; Y holds gravity when flat). Triton wants

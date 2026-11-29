@@ -756,13 +756,17 @@ var tests = new (string Name, Action Body)[] {
         race.Reset();Equal("no changes",race.Summary());
     }),
     ("A gyro turn between two still periods is integrated once, with the rest bias removed", () => {
-        var meter=new GyroTurnMeter();True(meter.Sample(0,0,500,0) is null);
+        var meter=new GyroTurnMeter();True(meter.Sample(0,0,500,0,8192,0,0) is null);
         meter.Armed=true;long t=0;string? report=null;
-        for(int i=0;i<60;i++)report??=meter.Sample(-16,0,-12,t+=16);   // still, bias -16/0/-12
-        for(int i=0;i<250;i++)report??=meter.Sample(-16,0,(short)(1600-12),t+=16);   // 100 dps at 16 counts for 4 s
-        for(int i=0;i<80;i++)report??=meter.Sample(-16,0,-12,t+=16);
+        for(int i=0;i<60;i++)report??=meter.Sample(-16,0,-12,0,8192,0,t+=16);   // still, bias -16/0/-12
+        for(int i=0;i<250;i++)report??=meter.Sample(-16,0,(short)(1600-12),0,8192,0,t+=16);   // 100 dps at 16 counts for 4 s
+        for(int i=0;i<80;i++)report??=meter.Sample(-16,0,-12,0,8192,0,t+=16);
         True(report is not null && report.Contains("Z 64")&&report.Contains("X 0"));
-        report=null;for(int i=0;i<200;i++)report??=meter.Sample(-16,0,-12,t+=16);True(report is null);
+        report=null;for(int i=0;i<200;i++)report??=meter.Sample(-16,0,-12,0,8192,0,t+=16);True(report is null);
+        // Tipping 90 degrees about Z moves gravity from Y to X; the gyro axis and scale are compared with it.
+        for(int i=0;i<63;i++)report??=meter.Sample(-16,0,(short)(1286-12),0,8192,0,t+=16);
+        for(int i=0;i<80;i++)report??=meter.Sample(-16,0,-12,8192,0,0,t+=16);
+        True(report is not null && report.Contains("Gravity turned 90.0 degrees about (0.000, 0.000, 1.000)") && report.Contains("0.0 degrees apart"));
     }),
     ("Controller setting service codes are unique user codes that do not overlap other commands", () => {
         var codes=PadCommands.Codes.ToArray();
@@ -774,7 +778,7 @@ var tests = new (string Name, Action Body)[] {
         True(PadCommands.Parse(PadCommands.Refresh) is null);True(PadCommands.Parse(140) is null);
     }),
     ("Gyro conversion removes bias, uses physical scales and clamps", () => {
-        var s=new BridgeSettings { GyroCountsPerDps=16, GyroBias=[16,0,0] };
+        var s=new BridgeSettings { GyroCountsPerDps=16, GyroBias=[16,0,0], GyroAlignXDegrees=0 };
         // Flat on a table: gravity on G7 Y, a turn on G7 Y; Triton wants both on Z and roll negated on Y.
         var t=new Telemetry(32,48,16,0,8192,0,50,false,default,TelemetryFrame());
         var m=MotionConversion.Convert(t,s);
@@ -782,6 +786,9 @@ var tests = new (string Name, Action Body)[] {
         Equal((short)16384,m.AZ); Equal((short)0,m.AY);
         s.GyroCountsPerDps=0.001;
         Equal(short.MaxValue,MotionConversion.Convert(t,s).GX);
+        // The measured flat turn (Y -5068, Z -724 per second) becomes pure yaw with the 8.1 degree alignment.
+        var turn=MotionConversion.Convert(new Telemetry(0,-5068,-724,0,8192,0,50,false,default,TelemetryFrame()),new BridgeSettings());
+        True(Math.Abs(turn.GY)<=5 && Math.Abs(turn.GZ+5871)<=5);
     })
 };
 int failed=0;

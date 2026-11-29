@@ -130,6 +130,7 @@ public static class ButtonLearning
         if(settings.Bindings is null || settings.GyroBias is not { Length:3 } || settings.AxisOrder is not { Length:3 } || settings.AxisSign is not { Length:3 })
             throw new ArgumentException("Onvolledige instellingen.");
         if(!double.IsFinite(settings.GyroCountsPerDps) || settings.GyroCountsPerDps<=0 || settings.GyroCountsPerDps>32768 ||
+           !double.IsFinite(settings.GyroAlignXDegrees) || Math.Abs(settings.GyroAlignXDegrees)>45 ||
            !double.IsFinite(settings.AccelCountsPerG) || settings.AccelCountsPerG<=0 || settings.AccelCountsPerG>65536 ||
            settings.GyroBias.Any(v=>!double.IsFinite(v) || Math.Abs(v)>32768) ||
            !settings.AxisOrder.Order().SequenceEqual(new[]{0,1,2}) || settings.AxisSign.Any(v=>v!=1 && v!=-1))
@@ -148,12 +149,15 @@ public static class MotionConversion
 {
     public static MotionState Convert(Telemetry sample, BridgeSettings settings)
     {
-        double[] g=[sample.GX,sample.GY,sample.GZ],a=[sample.AX,sample.AY,sample.AZ];
+        double[] g=[sample.GX-settings.GyroBias[0],sample.GY-settings.GyroBias[1],sample.GZ-settings.GyroBias[2]],a=[sample.AX,sample.AY,sample.AZ];
+        // The gyro sits tilted about X relative to the accelerometer; turn it into the accelerometer's frame.
+        double tilt=settings.GyroAlignXDegrees*Math.PI/180,c=Math.Cos(tilt),s=Math.Sin(tilt);
+        (g[1],g[2])=(g[1]*c+g[2]*s,g[2]*c-g[1]*s);
         short[] go=new short[3],ao=new short[3];
         for(int i=0;i<3;i++)
         {
             int j=settings.AxisOrder[i];
-            go[i]=Clamp((g[j]-settings.GyroBias[j])*settings.AxisSign[i]*16.384/settings.GyroCountsPerDps);
+            go[i]=Clamp(g[j]*settings.AxisSign[i]*16.384/settings.GyroCountsPerDps);
             ao[i]=Clamp(a[j]*settings.AxisSign[i]*16384/settings.AccelCountsPerG);
         }
         return new(go[0],go[1],go[2],ao[0],ao[1],ao[2]);

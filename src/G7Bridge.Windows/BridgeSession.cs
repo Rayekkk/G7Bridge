@@ -194,7 +194,7 @@ internal sealed class BridgeSession : IAsyncDisposable
         input.Accept(packet,now);
         if(G7Protocol.TryTelemetry(packet,out var t)) {
             latest=t;telemetryPackets++;lastTelemetryAt=now;race.Telemetry(t!.LowResolutionPad.Buttons,now);
-            if(gyroMeter.Sample(t.GX,t.GY,t.GZ,now) is string turn)Log?.Invoke(turn);
+            if(gyroMeter.Sample(t.GX,t.GY,t.GZ,t.AX,t.AY,t.AZ,now) is string turn)Log?.Invoke(turn);
         }
         else if(G7Protocol.TryGamepad(packet,out var gip))race.Gip(gip.Buttons,now);
         if(packets<=5)Log?.Invoke($"Received: {packet.Length} bytes, report {packet[0]:X2}.");
