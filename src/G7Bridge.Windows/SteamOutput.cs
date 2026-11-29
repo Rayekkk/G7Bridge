@@ -32,7 +32,7 @@ internal sealed class SteamOutput : IDisposable
             controller=context.CreateController(profile,VirtualControllerIdentity.Key);
             controller.SubmitRawExtendedReport(TritonProtocol.Encode(default,default,sequence++,0));
             controller.OutputReceived+=OnOutput;
-        } catch { context.Dispose();throw; }
+        } catch { controller?.Dispose();controller=null;context.Dispose();throw; }
     }
     private void OnOutput(HMController _,HMOutputPacket packet)
     {

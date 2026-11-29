@@ -7,7 +7,7 @@ public static class G7DeviceCatalog
     // 106B was observed after the documented handshake on Anthony's original
     // dongle, on the same physical port; no guess based on adjacent product IDs.
     public static bool IsSessionIdentity(ushort vendor,ushort product)
-        =>vendor==Vendor && product is 0x106B or 0x109B or 0x109C;
+        =>vendor==Vendor && product==0x106B;
     public static bool IsSupported(ushort vendor,ushort product)
         =>vendor==Vendor && (product==XInputProduct || IsSessionIdentity(vendor,product));
 }

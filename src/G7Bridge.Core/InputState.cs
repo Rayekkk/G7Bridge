@@ -13,6 +13,9 @@ public sealed class InputState
     // Telemetry arrives about every 16 ms; this tolerates one or two lost samples.
     public const long MotionFreshMilliseconds=40;
     public const long LinkLostMilliseconds=500;
+    // False once the session knows the vendor stream will not come (heartbeat denied);
+    // then telemetry silence is expected and must not neutralize the Windows pad.
+    public bool ExpectTelemetry {get;set;}=true;
     public void Accept(ReadOnlySpan<byte> packet,long milliseconds)
     {
         if(G7Protocol.TryTelemetry(packet,out var t)) { telemetry=t;telemetryTime=milliseconds; }
@@ -25,7 +28,7 @@ public sealed class InputState
         // Windows repeats its last gamepad reading while the radio link stalls, so once
         // telemetry has been seen, its prolonged silence is the only reliable "link lost"
         // signal. Short gaps keep the Windows sticks (see the stale-trigger test).
-        bool linkLost=telemetry is not null && milliseconds-telemetryTime>LinkLostMilliseconds;
+        bool linkLost=ExpectTelemetry && telemetry is not null && milliseconds-telemetryTime>LinkLostMilliseconds;
         var pad=linkLost ? default : padFresh ? gamepad!.Value : motionFresh ? telemetry!.LowResolutionPad : default;
         // Keep Windows/GIP stick precision, but use physical trigger travel once
         // vendor telemetry is available. Never jump back to clipped profile values
@@ -48,7 +51,7 @@ public sealed class InputState
         }
         return new(pad,motion,motionFresh,padFresh,orientation.Value);
     }
-    public void Reset() { telemetry=null;gamepad=null;orientation.Reset(); }
+    public void Reset() { telemetry=null;gamepad=null;ExpectTelemetry=true;orientation.Reset(); }
 }
 
 public sealed class GyroOrientation

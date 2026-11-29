@@ -74,10 +74,12 @@ internal static class ServiceSetup
         File.WriteAllText(ServiceFiles.ConfigurationPath, JsonSerializer.Serialize(config));
         if (!existed)
             await Sc("create", ServiceFiles.Name, "binPath=", ExpectedCommand, "start=", "demand", "obj=", "LocalSystem", "DisplayName=", "G7 Bridge Controller Service");
-        await Sc("sdset", ServiceFiles.Name, $"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;CCLCSWRPWP;;;{owner.Value})");
+        // Other local users may query the state (no "not installed" + reinstall); only the owner starts/stops.
+        string users = owner.IsWellKnown(WellKnownSidType.BuiltinUsersSid) ? "" : "(A;;CCLCSWLORC;;;BU)";
+        await Sc("sdset", ServiceFiles.Name, $"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;CCLCSWRPWP;;;{owner.Value}){users}");
         await Sc("description", ServiceFiles.Name, "GameSir G7 Pro to virtual Steam Controller. Start and stop through G7 Bridge.");
-        // Restart twice after an unexpected exit (see ControllerService.OnStart), then stay stopped.
-        await Sc("failure", ServiceFiles.Name, "reset=", "86400", "actions=", "restart/5000/restart/30000");
+        // Restart after an unexpected exit (see ControllerService.OnStart); each start recovers leftover hiding rules.
+        await Sc("failure", ServiceFiles.Name, "reset=", "86400", "actions=", "restart/5000/restart/30000/restart/60000");
         if (createShortcut) CreateShortcut();
         return restartRequired ? 3010 : 0;
     }

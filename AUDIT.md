@@ -134,3 +134,87 @@ Kod jest staranny i bezpieczny w sensie złośliwości: nie ma sieci ani ukrytyc
 - Nie porównałem libusb-1.0.dll z oficjalnym wydaniem.
 - Plików UI (`TrayIcons`, `ControllerDiagram`, `ServiceForm`) nie analizowałem w całości.
 - Nie wiem, jak zachowuje się wirtualny kontroler po twardym ubiciu procesu usługi.
+
+---
+
+# Audyt 2: stabilność i przewidywalność (gałąź fix/audit-robustness, commit 428c1de)
+
+Zakres: przegląd poprawek z audytu 1, aplikacja w zasobniku i cykl życia (instalacja, aktualizacja, deinstalacja, wylogowanie, awaria usługi) oraz pozostałe ścieżki działania (przełączanie trybu USB, wyjście do Steama, HIDMaestro). Testy offline: 86/86. Najważniejsze ustalenia sprawdziłem ręcznie w kodzie.
+
+## Krytyczne (do naprawy)
+
+1. **Aplikacja pokazuje „Wyłączone”, a pad nadal jest ukryty** (`ServiceForm.cs:124`)
+   - HidHide zapisuje swoje reguły na stałe, więc przetrwają one także restart Windows. Usługa może zginąć, zanim po sobie posprząta: przy awarii kodu natywnego, przy wymuszonym zamknięciu podczas wyłączania Windows albo po trzecim zatrzymaniu bez polecenia. Wtedy reguła i plik `hiding.json` zostają na dysku.
+   - Interfejs mówi wtedy „fizyczny kontroler dostępny”, a gry go nie widzą. Regułę zdejmuje dopiero ponowne włączenie mostka.
+   - **Poprawka:** w gałęzi Stopped sprawdzić, czy istnieje `hiding.json`, i pokazać ostrzeżenie albo wywołać sprzątanie.
+
+2. **Aplikacja blokuje wylogowanie i wyłączenie Windows** (`ServiceForm.cs:254-262`)
+   - `OnClosing` zawsze anuluje zamknięcie, także przy `CloseReason.WindowsShutDown`.
+   - Drugie żądanie zamknięcia w trakcie pierwszego zamyka okno przed zatrzymaniem usługi.
+   - **Poprawka:** przy zamykaniu Windows wysłać `Stop()` bez czekania. Gdy zamykanie już trwa, ustawić `e.Cancel=true`.
+
+3. **Regresja z mojej poprawki 3: odmowa sygnału podtrzymania w trakcie sesji zostawia pad w neutralu** (`BridgeSession.cs:93-97` i `InputState.cs`)
+   - Bez sygnałów podtrzymania telemetria staje. Po 500 ms `linkLost` zeruje cały pad, a ponowienie `BeginSession` wymaga włączonych sygnałów, więc nie nastąpi.
+   - **Poprawka:** neutralizować pad tylko wtedy, gdy strumień producenta jest oczekiwany, albo zakończyć sesję po kilku nieudanych ponowieniach.
+
+4. **Brak limitu czasu przy tworzeniu wirtualnego kontrolera** (`ControllerService.cs:204`, `BridgeSession.StopAsync`)
+   - Gdy HIDMaestro zawiśnie, pętla usługi przestaje się odzywać, a zatrzymanie trwa aż do limitu SCM.
+   - **Poprawka:** `WaitAsync` z limitem czasu.
+
+5. **Błąd wirtualnego wyjścia kończy całą sesję wejścia** (`BridgeSession.cs:116`)
+   - `Submit` działa pod blokadą `sync` i bez try/catch, więc wyjątek z HIDMaestro przerywa pętlę odczytu.
+   - **Poprawka:** try/catch; przy błędzie `steam=null`. Usługa i tak ponawia wyjście co 15 s.
+
+## Ważne
+
+6. **Wyjście z aplikacji może pominąć zatrzymanie usługi:** wyjątek z `controller.StopAsync()` pomija `svc.Stop()` (`ServiceForm.cs:258-259`).
+7. **Uszkodzony `hiding.json`:**
+   - plik zapisywany jest bez zamiany atomowej,
+   - nieczytelny plik blokuje start usługi, aktualizację i deinstalację (`PhysicalHideLease.cs:91,104`).
+8. **Przejściowe błędy liczone jako błędy wyjścia.** Trzy takie błędy zwalniają pada.
+   - Przykłady: zablokowany plik konfiguracji Steama, niełapany `JsonException`, chwilowy brak ruchu (`InvalidOperationException`).
+   - Pliki: `ControllerService.cs:204-208`, `SteamIdentity.cs:23-29`.
+9. **Niespójne PID odbiornika:**
+   - Katalog akceptuje 106B, 109B i 109C.
+   - Skaner, filtr usługi i kod natywny akceptują tylko 106B.
+   - Pliki: `G7DeviceCatalog.cs:10`, `ReceiverPresence.cs:7-8`, `ControllerService.cs:160`.
+10. **Drugi użytkownik Windows:**
+    - brak dostępu do usługi jest pokazywany jako „Nie zainstalowano”,
+    - instalacja z aplikacji odbiera usługę pierwszemu użytkownikowi (`ServiceForm.cs:85`, `ServiceSetup.cs:77`).
+11. **Stary błąd zostaje w interfejsie:** `lastProblem` nie jest czyszczony po osiągnięciu stanu Ready (`ServiceForm.cs:112,122`).
+12. **Wibracje:** jeden nieudany `SetRumble(0)` wyłącza je do końca sesji, przez co silniki mogą zostać włączone (`BridgeSession.cs:119-121`).
+13. **Nexus w trakcie sesji:** uruchomienie GameSir Nexus podczas sesji nie jest wykrywane (`ControllerService.cs:134`).
+14. **Ponawianie `BeginSession`:** co sekundę bez końca, bez narastających odstępów i bez logu (`BridgeSession.cs:86-88`, z mojej poprawki).
+
+## Drobne
+
+15. **Niestabilna lokalizacja USB:** daje niekończącą się pętlę co około 7 s (`G7SessionSetup.cs:20`).
+16. **Przełącznik w stanie przejściowym:** włącz/wyłącz w trakcie zatrzymywania lub uruchamiania usługi (`ServiceForm.cs:108-109`).
+17. **Zapis diagnostyki:** brak obsługi błędu zapisu (`ServiceForm.cs:251`).
+18. **Konstruktor `SteamOutput`:** przy błędzie nie zwalnia `controller` (`SteamOutput.cs:33-35`).
+19. **Ciche fallbacki:** brak `TRITON_FW_TS` i zmienione klucze profilu HIDMaestro nie dają żadnego ostrzeżenia.
+20. **Pozostałe:**
+    - mylący komunikat po zwolnieniu pada z powodu błędu wyjścia,
+    - `ErrorAfter` może przegapić błąd (lepszy byłby osobny licznik),
+    - zatrzymanie w trakcie `StartSteam` liczone jako błąd,
+    - autostart czyszczony tylko dla konta wykonującego deinstalację,
+    - mieszane języki komunikatów.
+
+## Sprawdzone i poprawne
+
+- **Moje poprawki z audytu 1:**
+  - `break` w pętli nie omija sprzątania,
+  - `Environment.Exit` uruchamia się dopiero po zdjęciu reguł HidHide,
+  - `sc failure` ma poprawną składnię,
+  - progi 40 i 500 ms działają poprawnie,
+  - ponawianie listy USB jest poprawne.
+- **Bezpieczeństwo wątków w `BridgeSession`:** dostęp do wspólnego stanu jest poprawnie chroniony.
+- **Kolejność zamykania:** Steam nie widzi dwóch padów naraz.
+- **Zasoby interfejsu:** uchwyty ikon i timery są zwalniane, kliknięcia async obsługują wyjątki, a plik statusu jest odczytywany bezpiecznie.
+
+## Nie sprawdzone
+
+- Wnętrze HIDMaestro.
+- Zachowanie firmware: przerwy w strumieniu przy żywym łączu i samoczynne wygasanie wibracji.
+- Uśpienie i wznowienie komputera na sprzęcie.
+- Czas, po jakim Windows ubija usługę przy wyłączaniu.

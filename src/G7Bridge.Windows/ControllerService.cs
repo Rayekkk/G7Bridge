@@ -95,6 +95,13 @@ internal sealed class ControllerService : ServiceBase
     }
     protected override void OnShutdown()=>OnStop();
 
+    private static bool NexusRunning()
+    {
+        var found=Process.GetProcessesByName("HJC.GameSir.Nexus2_0");
+        foreach(var p in found)p.Dispose();
+        return found.Length!=0;
+    }
+
     private static async Task Run(CancellationToken stop)
     {
         var state=new ServiceSnapshot{SystemAccount=WindowsIdentity.GetCurrent().IsSystem,SessionId=Process.GetCurrentProcess().SessionId,DeveloperMode=Program.DeveloperModeEnabled};
@@ -131,7 +138,7 @@ internal sealed class ControllerService : ServiceBase
                             if(!HIDMaestro.HMContext.IsUsbipBackendAvailable)throw new IOException("The virtual USB driver is missing. Complete G7 Bridge setup.");
                         } catch(Exception ex) {ReleaseHiding();state.Phase=ex.Message;state.Attention="driver";ServiceFiles.Publish(state);await Task.Delay(2000,stop);continue;}
                     }
-                    if(Process.GetProcessesByName("HJC.GameSir.Nexus2_0").Length!=0) {
+                    if(NexusRunning()) {
                         ReleaseHiding();state.Phase="Close GameSir Nexus to use the bridge";state.Attention="close-nexus";ServiceFiles.Publish(state);await Task.Delay(2000,stop);continue;
                     }
                     // Read-only Plug and Play check: the controller is not opened while it is off.
@@ -171,8 +178,13 @@ internal sealed class ControllerService : ServiceBase
                         session.Log+=ServiceFiles.Log;
                         try {
                             session.Start(device);bool requested=false;var started=Stopwatch.StartNew();
-                            long nextOutputAttempt=0;string outputError="";
+                            long nextOutputAttempt=0,nextNexusCheck=0;string outputError="";
                             while(session.IsRunning && !stop.IsCancellationRequested) {
+                                if(started.ElapsedMilliseconds>=nextNexusCheck) {
+                                    nextNexusCheck=started.ElapsedMilliseconds+2000;
+                                    // Nexus started mid-session would talk to the receiver at the same time.
+                                    if(NexusRunning()) {ServiceFiles.Log("GameSir Nexus started; closing the bridge session.");break;}
+                                }
                                 var s=session.Status;
                                 if(s.TelemetryPackets>0)received=true;
                                 if(s.Connected && !requested && device.ProductId==0x100A) {session.RequestGyro();requested=true;}
@@ -201,9 +213,11 @@ internal sealed class ControllerService : ServiceBase
                                             }
                                             if(!string.Equals(hiding.Root,session.NativeInstanceId,StringComparison.OrdinalIgnoreCase))throw new IOException("The paired controller instance changed.");
                                             state.HiddenInstance=session.NativeInstanceId;
-                                            await Task.Run(()=>session.StartSteam(physicalInputHidden:true),stop);
-                                            outputError="";state.Attention="";gate.OutputStarted();
-                                        } catch(Exception ex) {
+                                            // Bounded: a hung HIDMaestro creation must not freeze the service loop.
+                                            bool startedOutput=await Task.Run(()=>session.StartSteam(physicalInputHidden:true),stop).WaitAsync(TimeSpan.FromSeconds(20),stop);
+                                            if(!startedOutput)nextOutputAttempt=started.ElapsedMilliseconds+1000; // motion gap, not a failure
+                                            else {outputError="";state.Attention="";gate.OutputStarted();}
+                                        } catch(Exception ex) when(!stop.IsCancellationRequested) {
                                             outputError="Virtual output: "+ex.Message;state.Attention="output";ServiceFiles.Log(outputError);
                                             hiding?.Dispose();hiding=null;state.HiddenInstance="";
                                             // A persistent output error must not hide/unhide the controller forever.

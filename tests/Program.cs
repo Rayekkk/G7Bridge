@@ -445,13 +445,13 @@ var tests = new (string Name, Action Body)[] {
         for(int i=0;i<p.Length;i++)Equal(expected[i],Convert.ToHexString(p[i]));
     }),
     ("Reenumeration selection stays on the same physical port and expected G7 identities", () => {
-        UsbDeviceIdentity[] devices=[new("7:5",0x3537,0x109C),new("7:4",0x3537,0x100A),new("7:4",0x1234,0x109C)];
+        UsbDeviceIdentity[] devices=[new("7:5",0x3537,0x106B),new("7:4",0x3537,0x100A),new("7:4",0x1234,0x106B)];
         True(G7SessionSetup.FindTransitionTarget("7:4",devices) is null);
-        var candidate=new UsbDeviceIdentity("7:4",0x3537,0x109C);
+        var candidate=new UsbDeviceIdentity("7:4",0x3537,0x106B);
         Equal<UsbDeviceIdentity?>(candidate,G7SessionSetup.FindTransitionTarget("7:4",[..devices,candidate]));
         True(G7SessionSetup.FindTransitionTarget("7:4",[new("7:4",0x3537,0x1004)]) is null);
         Throws(()=>G7SessionSetup.FindTransitionTarget("7:address-4",devices));
-        True(G7SessionSetup.FindTransitionTarget("7:4",[candidate,new("7:4",0x3537,0x109B)]) is null);
+        True(G7SessionSetup.FindTransitionTarget("7:4",[candidate,new("7:4",0x3537,0x106B)]) is null);
     }),
     ("Actual captured controller frames decode sticks, triggers and Y without inventing gyro", () => {
         var stick=Convert.FromHexString("0014000000001D93B3BC00000000000000000000");
@@ -496,6 +496,12 @@ var tests = new (string Name, Action Body)[] {
         True(state.Snapshot(1400,new()).Pad.LX!=0);
         for(long t=1408;t<=1600;t+=8)state.Accept(GameInputPackets.Gamepad(0,0,0,1,0,0,0),t);
         Equal(default(PadState),state.Snapshot(1600,new()).Pad);
+    }),
+    ("A denied vendor channel keeps the Windows gamepad usable after telemetry stops", () => {
+        var state=new InputState();state.Accept(TelemetryFrame(),1000);state.ExpectTelemetry=false;
+        state.Accept(GameInputPackets.Gamepad(0,0,0,1,0,0,0),1600);
+        True(state.Snapshot(1600,new()).Pad.LX!=0);
+        state.Reset();True(state.ExpectTelemetry);
     }),
     ("Repeated virtual output failures release hiding even though sessions received telemetry", () => {
         var gate=new ConnectionGate();

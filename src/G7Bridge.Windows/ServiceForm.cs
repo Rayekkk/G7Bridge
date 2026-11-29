@@ -79,11 +79,16 @@ internal sealed class ServiceForm : Form
         readback.Text=L.Text("Waiting for virtual controller input","Wachten op invoer van de virtuele controller");
     }
 
+    // null = not installed. Access denied (installed by another user) is reported separately,
+    // so it never offers a reinstall that would take the service away from that user.
+    private static bool accessDenied;
     private static ServiceControllerStatus? GetState()
     {
+        accessDenied=false;
         try{using var svc=new ServiceController(ServiceFiles.Name);return svc.Status;}
-        catch(InvalidOperationException){return null;}
+        catch(InvalidOperationException ex){accessDenied=ex.InnerException is System.ComponentModel.Win32Exception{NativeErrorCode:5};return null;}
     }
+    private static string AccessDeniedText=>L.Text("This Windows account may not control the G7 Bridge service. Run the G7 Bridge installer once to allow all local users.","Dit Windows-account mag de G7 Bridge-dienst niet bedienen. Voer de G7 Bridge-installer eenmaal uit om alle lokale gebruikers toegang te geven.");
     private bool Current=>last is not null && (DateTimeOffset.Now-last.Updated).TotalSeconds is >=0 and <3;
     private bool Ready=>serviceRunning && Current && last!.VirtualController && last.TelemetryFresh && last.OutputReports>3;
 
@@ -93,6 +98,7 @@ internal sealed class ServiceForm : Form
         diagram.Focus();busy=true;power.Enabled=false;lastProblem=null;
         if(!start){controller?.SetEnabled(false);rumble.Enabled=false;}
         try {
+            if(GetState() is null && accessDenied)throw new UnauthorizedAccessException(AccessDeniedText);
             if(GetState() is null && !allowSetup)
                 throw new IOException(L.Text("G7 Bridge setup is not finished. Open G7 Bridge to complete it.","De installatie van G7 Bridge is niet af. Open G7 Bridge om die te voltooien."));
             if(GetState() is null) {
@@ -119,12 +125,20 @@ internal sealed class ServiceForm : Form
         try {
             var state=GetState();serviceRunning=state==ServiceControllerStatus.Running;
             power.Text=serviceRunning?L.Text("Turn off","Uitzetten"):state is null?L.Text("Install","Installeren"):L.Text("Turn on","Aanzetten");
-            if(lastProblem is not null){phase.Text=L.Text("Attention needed","Aandacht nodig");details.Text=lastProblem;return;}
+            if(lastProblem is not null && !serviceRunning){phase.Text=L.Text("Attention needed","Aandacht nodig");details.Text=lastProblem;return;}
+            if(state is null && accessDenied){last=null;phase.Text=L.Text("Attention needed","Aandacht nodig");details.Text=AccessDeniedText;return;}
             if(state is null){last=null;if(!busy){phase.Text=L.Text("Not installed yet","Nog niet geïnstalleerd");details.Text=L.Text("Install the bridge once. After that, just open it.","Installeer de bridge één keer. Daarna hoef je hem alleen te openen.");}return;}
-            if(state==ServiceControllerStatus.Stopped){last=null;phase.Text=L.Text("Turned off","Uitgeschakeld");details.Text=L.Text("The physical controller is available for normal use.","De fysieke controller is beschikbaar voor normaal gebruik.");return;}
+            if(state==ServiceControllerStatus.Stopped){
+                last=null;
+                // A service that died before cleanup leaves its HidHide rule; say so instead of "available".
+                if(PhysicalHideLease.RecordPending){phase.Text=L.Text("Attention needed","Aandacht nodig");details.Text=L.Text("The physical controller is still hidden after an interrupted session. Turn the bridge on once, then off, to release it.","De fysieke controller is nog verborgen na een onderbroken sessie. Zet de bridge één keer aan en weer uit om hem vrij te geven.");return;}
+                phase.Text=L.Text("Turned off","Uitgeschakeld");details.Text=L.Text("The physical controller is available for normal use.","De fysieke controller is beschikbaar voor normaal gebruik.");return;
+            }
             using var file=File.Open(ServiceFiles.StatusPath,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
             last=JsonSerializer.Deserialize<ServiceSnapshot>(file);
             if(last is null)return;
+            // An earlier start/stop error is history once the bridge is ready again.
+            if(lastProblem is not null){if(Ready)lastProblem=null;else{phase.Text=L.Text("Attention needed","Aandacht nodig");details.Text=lastProblem;return;}}
             phase.Text=Ready?L.Text("Ready to play","Klaar om te spelen"):!Current?L.Text("Waiting for the controller service","De controllerdienst reageert nog niet"):last.Connected?L.Text("Preparing controller…","Controller voorbereiden…"):L.Text("Waiting for the G7 Pro","Wachten op de G7 Pro");
             phase.ForeColor=Ready?Color.FromArgb(25,113,65):Color.FromArgb(100,75,20);
             details.Text=Ready?L.Text("Extra buttons and gyro can be assigned in Steam Input.","Extra knoppen en gyro kun je in Steam Input toewijzen."):last.Connected?L.Text("Connection and gyro activation are handled automatically.","Verbinden en gyrostart worden automatisch afgehandeld."):L.Text("Turn on the controller and keep its 2.4 GHz receiver connected.","Zet de controller aan en laat de 2,4GHz-dongle aangesloten.");
@@ -251,13 +265,29 @@ internal sealed class ServiceForm : Form
         if(save.ShowDialog(this)==DialogResult.OK)File.WriteAllText(save.FileName,JsonSerializer.Serialize(new{Service=last,VirtualController=controller?.Observation},new JsonSerializerOptions{WriteIndented=true}));
         diagram.Focus();
     }
+    private bool closeConfirmed;
     private async void OnClosing(object? sender,FormClosingEventArgs e)
     {
-        if(previewMode || closing)return;e.Cancel=true;closing=true;statusTimer.Stop();inputTimer.Stop();Enabled=false;
+        if(previewMode || closeConfirmed)return;
+        if(e.CloseReason==CloseReason.WindowsShutDown) {
+            // Never hold up sign-out/shutdown: request the stop and let Windows continue.
+            try {if(GetState() is { } state && state!=ServiceControllerStatus.Stopped && state!=ServiceControllerStatus.StopPending){using var svc=new ServiceController(ServiceFiles.Name);svc.Stop(stopDependentServices:false);}}
+            catch(Exception ex) when(ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            closing=true;tray.Visible=false;return;
+        }
+        e.Cancel=true;
+        if(closing)return; // a second close request waits for the first one
+        closing=true;statusTimer.Stop();inputTimer.Stop();Enabled=false;
         try {
-            if(controller is not null)await controller.StopAsync();
-            await Task.Run(()=>{if(GetState() is not { } state || state==ServiceControllerStatus.Stopped)return;using var svc=new ServiceController(ServiceFiles.Name);svc.Stop(stopDependentServices:false);svc.WaitForStatus(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(20));});
+            // Stop the service first: it owns the hiding rule, so this must not be skipped.
+            await Task.Run(()=>{
+                if(GetState() is not { } state || state==ServiceControllerStatus.Stopped)return;
+                using var svc=new ServiceController(ServiceFiles.Name);
+                if(state!=ServiceControllerStatus.StopPending)svc.Stop(stopDependentServices:false);
+                svc.WaitForStatus(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(20));
+            });
         } catch(Exception ex){MessageBox.Show(this,L.Text("The service could not be stopped cleanly: ","De dienst kon niet netjes worden gestopt: ")+ex.Message,"G7 Bridge");}
-        finally{tray.Visible=false;tray.Dispose();Close();}
+        try {if(controller is not null)await controller.StopAsync();} catch(Exception) { /* read-back monitor only */ }
+        finally{tray.Visible=false;tray.Dispose();closeConfirmed=true;Close();}
     }
 }

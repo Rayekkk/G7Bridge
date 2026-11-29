@@ -58,6 +58,12 @@ internal sealed class PhysicalHideLease : IDisposable
         if(path.Length<3 || QueryDosDevice(path[..2],volume,volume.Capacity)==0)throw new IOException("Cannot resolve the application path for HidHide.");
         return volume+path[2..];
     }
+    // Readable by the tray user: a leftover record means the physical controller is still hidden.
+    internal static bool RecordPending=>File.Exists(JournalPath);
+    private static void WriteAtomic(string path,string text)
+    {
+        File.WriteAllText(path+".new",text);File.Move(path+".new",path,true);
+    }
     internal static void CheckAvailable()
     {
         var client=new HidHideControlService();
@@ -66,12 +72,15 @@ internal sealed class PhysicalHideLease : IDisposable
     }
     internal PhysicalHideLease(string instance,string location):this(instance,InputDescendants(instance))
     {
-        File.WriteAllText(PairingPath,JsonSerializer.Serialize(new Pairing{Root=instance,Location=location,Instances=ownership.Instances}));
+        WriteAtomic(PairingPath,JsonSerializer.Serialize(new Pairing{Root=instance,Location=location,Instances=ownership.Instances}));
     }
     internal static PhysicalHideLease? BeforeConnection(string location)
     {
         if(!File.Exists(PairingPath))return null;
-        var pair=JsonSerializer.Deserialize<Pairing>(File.ReadAllText(PairingPath));
+        Pairing? pair;
+        // A damaged pairing file only costs a fresh first pairing; it must not block every connection.
+        try {pair=JsonSerializer.Deserialize<Pairing>(File.ReadAllText(PairingPath));}
+        catch(JsonException ex) {ServiceFiles.Log("Damaged controller pairing discarded: "+ex.Message);File.Delete(PairingPath);return null;}
         if(pair is null || pair.Location!=location || !PhysicalHidePolicy.IsSelectedModel(pair.Root))return null;
         var inputs=pair.Instances.Where(id=>!string.Equals(id,pair.Root,StringComparison.OrdinalIgnoreCase)).ToArray();
         if(inputs.Length is <1 or >16)throw new IOException("Invalid stored controller pairing.");
@@ -88,7 +97,7 @@ internal sealed class PhysicalHideLease : IDisposable
             AddedInstance=false,
             AddedApplication=!api.ApplicationPaths.Contains(DriverPath(app),StringComparer.OrdinalIgnoreCase),Activated=!active};
         // Persist ownership before any write, so a later service start can recover a crash.
-        File.WriteAllText(JournalPath,JsonSerializer.Serialize(ownership));
+        WriteAtomic(JournalPath,JsonSerializer.Serialize(ownership));
         try {
             if(ownership.AddedApplication)api.AddApplicationPath(app,true);
             foreach(var id in ownership.AddedInstances)api.AddBlockedInstanceId(id);
@@ -101,7 +110,16 @@ internal sealed class PhysicalHideLease : IDisposable
     internal static void Recover(string? installedExecutable=null)
     {
         if(!File.Exists(JournalPath))return;
-        var journal=JsonSerializer.Deserialize<Journal>(File.ReadAllText(JournalPath))??throw new IOException("Recovery data is missing.");
+        Journal? journal;
+        try {journal=JsonSerializer.Deserialize<Journal>(File.ReadAllText(JournalPath));}
+        catch(JsonException ex) {
+            // Unreadable (e.g. power loss mid-write): keep it for diagnosis, but do not block
+            // the service, upgrades and uninstall forever. Its HidHide entries need manual review.
+            File.Move(JournalPath,JournalPath+".damaged",true);
+            ServiceFiles.Log("Damaged hiding record moved to hiding.json.damaged; check HidHide for a leftover G7 rule: "+ex.Message);
+            return;
+        }
+        if(journal is null)throw new IOException("Recovery data is missing.");
         if(!PhysicalHidePolicy.IsSelectedModel(journal.Instance) || !string.Equals(journal.AppPath,installedExecutable??Environment.ProcessPath,StringComparison.OrdinalIgnoreCase))
             throw new IOException("The stored hiding rule cannot be attributed to this installation.");
         using var lease=new PhysicalHideLease(journal);

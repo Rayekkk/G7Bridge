@@ -66,7 +66,8 @@ internal sealed class BridgeSession : IAsyncDisposable
             byte seq=0;
             bool beginPending=heartbeatEnabled;
             var monitor=new GyroWaitMonitor();
-            uint lastRumble=0;long nextRumble=0;bool rumbleAvailable=true;long nextBegin=0;
+            uint lastRumble=0;long nextRumble=0,rumbleRetryAt=0;bool rumbleFailing=false;
+            long nextBegin=0,beginDelay=1000;int unansweredBegins=0;
             while(!stop.IsCancellationRequested) {
                 bool initialize;lock(sync) initialize=gyroRequested && !gyroInitialized;
                 if(initialize && clock.ElapsedMilliseconds-started>=G7SessionSetup.MinimumStableMilliseconds) {
@@ -84,7 +85,12 @@ internal sealed class BridgeSession : IAsyncDisposable
                 // Stale telemetry now neutralizes all input (InputState), so if the stream stops
                 // while the session lives (controller slept and woke), ask for it again.
                 if(heartbeatEnabled && !beginPending && telemetryPackets>gyroAtStart && now-lastTelemetryAt>1000 && now>=nextBegin) {
-                    beginPending=true;nextBegin=now+1000;
+                    // Back off 1, 2, 4, 8, 10 s; after that the session ends so the service reopens it.
+                    if(unansweredBegins>=5)throw new IOException("GameSir motion data stopped and did not resume; reopening the session.");
+                    if(unansweredBegins==0)Log?.Invoke("GameSir motion data stopped; requesting it again.");
+                    beginPending=true;unansweredBegins++;nextBegin=now+beginDelay;beginDelay=Math.Min(beginDelay*2,10_000);
+                } else if(now-lastTelemetryAt<=1000 && unansweredBegins!=0) {
+                    unansweredBegins=0;beginDelay=1000;Log?.Invoke("GameSir motion data resumed.");
                 }
                 if(heartbeatEnabled && now>=nextHeartbeat) {
                     try {
@@ -92,14 +98,15 @@ internal sealed class BridgeSession : IAsyncDisposable
                         transport.Write(G7Protocol.Heartbeat(++seq));
                     } catch(IOException ex) when(device.Transport=="GameInput" && !GameInputTransport.IsDisconnected(ex)) {
                         heartbeatEnabled=false;
-                        lock(sync)phase="Additional GameSir channel denied — ordinary input remains active";
+                        // Without heartbeats no telemetry will come; keep the Windows pad usable.
+                        lock(sync){phase="Additional GameSir channel denied — ordinary input remains active";input.ExpectTelemetry=false;}
                         Log?.Invoke("Windows rejected the GameSir session message: "+ex.Message+" Input remains read-only; no USB takeover or automatic retry.");
                     }
                     nextHeartbeat=clock.ElapsedMilliseconds+250;
                 }
                 int count=transport.Read(data,stop);
                 now=clock.ElapsedMilliseconds;
-                uint desiredRumble;
+                uint desiredRumble;SteamOutput? failedOutput=null;string outputError="";
                 lock(sync) {
                     if(count>0) {
                         RecordPacket(data.AsSpan(0,count),now);
@@ -113,12 +120,19 @@ internal sealed class BridgeSession : IAsyncDisposable
                         "Ordinary input received, no gyro yet. The service handles gyro activation.");
                     var current=input.Snapshot(now,settings);
                     // Microseconds, wrapping at 32 bits; Elapsed.Ticks avoids the multiply overflow after ~10 days.
-                    steam?.Submit(current,unchecked((uint)(clock.Elapsed.Ticks/10)),latest);
+                    // An output failure drops only the virtual controller; the service recreates it.
+                    try {steam?.Submit(current,unchecked((uint)(clock.Elapsed.Ticks/10)),latest);}
+                    catch(Exception ex) when(ex is not OperationCanceledException) {failedOutput=steam;steam=null;outputError=ex.Message;}
                     desiredRumble=current.HasTelemetry?(steam?.CurrentRumble??0):0;
                 }
-                if(rumbleAvailable && transport is GameInputTransport motor && (desiredRumble!=lastRumble || (desiredRumble!=0 && now>=nextRumble))) {
-                    try{motor.SetRumble(desiredRumble);Interlocked.Increment(ref rumbleUpdates);lastRumble=desiredRumble;nextRumble=now+40;}
-                    catch(IOException ex){rumbleAvailable=false;Log?.Invoke("Rumble unavailable: "+ex.Message);}
+                if(failedOutput is not null) {
+                    Log?.Invoke("Virtual output failed; closing it: "+outputError);
+                    try{failedOutput.Dispose();}catch(Exception ex){Log?.Invoke("Closing virtual controller: "+ex.Message);}
+                }
+                // A failed write is retried later instead of disabling rumble, so a stop command is never lost.
+                if(now>=rumbleRetryAt && transport is GameInputTransport motor && (desiredRumble!=lastRumble || (desiredRumble!=0 && now>=nextRumble))) {
+                    try{motor.SetRumble(desiredRumble);Interlocked.Increment(ref rumbleUpdates);lastRumble=desiredRumble;nextRumble=now+40;rumbleFailing=false;}
+                    catch(IOException ex){rumbleRetryAt=now+500;if(!rumbleFailing){rumbleFailing=true;Log?.Invoke("Rumble write failed; retrying: "+ex.Message);}}
                 }
             }
         } catch(OperationCanceledException) when(stop.IsCancellationRequested) { }
@@ -222,7 +236,7 @@ internal sealed class BridgeSession : IAsyncDisposable
                 return(opened,device);
             } catch {opened?.Dispose();throw;}
         }
-        throw new IOException("No supported 106B/109B/109C identity appeared on the same USB port within 15 seconds. Last seen: "+lastSeen+". No automatic retry. Save diagnostics.");
+        throw new IOException("No supported 106B identity appeared on the same USB port within 15 seconds. Last seen: "+lastSeen+". No automatic retry. Save diagnostics.");
     }
 
     private IControllerTransport Open(ControllerDevice device)=>device.Transport switch {
@@ -278,13 +292,14 @@ internal sealed class BridgeSession : IAsyncDisposable
         catch(IOException ex){Log?.Invoke("Interrupted startup sequence could not receive a neutral flush: "+ex.Message);}
     }
 
-    public void StartSteam(bool physicalInputHidden=false)
+    // Returns false when motion data is momentarily missing: not an output failure, try again later.
+    public bool StartSteam(bool physicalInputHidden=false)
     {
         TaskCompletionSource finished;
         lock(sync) {
-            if(steam is not null || startingSteam) return;
-            if(!connected || !input.Snapshot(clock.ElapsedMilliseconds,settings).HasTelemetry)
-                throw new InvalidOperationException("Wait for the input session and actual motion data before starting virtual output.");
+            if(steam is not null) return true;
+            if(startingSteam) return false; // an earlier, timed-out creation is still running
+            if(!connected || !input.Snapshot(clock.ElapsedMilliseconds,settings).HasTelemetry) return false;
             if(!exclusive && (!physicalInputHidden || !System.Security.Principal.WindowsIdentity.GetCurrent().IsSystem))
                 throw new InvalidOperationException("Virtual output requires the service and a hidden physical legacy input interface to avoid duplicate input.");
             startingSteam=true;
@@ -305,6 +320,7 @@ internal sealed class BridgeSession : IAsyncDisposable
             finally {lock(sync) startingSteam=false;finished.TrySetResult();}
         }
         Log?.Invoke("Virtual Steam Controller 2026 connected; forwarding input.");
+        return true;
     }
     public void StopSteam()
     {
@@ -316,7 +332,10 @@ internal sealed class BridgeSession : IAsyncDisposable
         cancellation?.Cancel();
         if(running is not null) await running;
         Task pending;lock(sync) pending=steamCreation;
-        await pending;
+        // A hung HIDMaestro creation must not block the service stop; StartSteam
+        // disposes a controller that finishes after the session stopped.
+        try {await pending.WaitAsync(TimeSpan.FromSeconds(10));}
+        catch(TimeoutException) {Log?.Invoke("Virtual controller creation did not finish within 10 s; continuing shutdown.");}
     }
     public async ValueTask DisposeAsync()
     {
