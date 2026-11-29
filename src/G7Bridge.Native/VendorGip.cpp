@@ -51,7 +51,7 @@ struct Inbox {
     bool hasPad=false;
     bool enabled=true,suspended=false,activityKnown=false,seenTelemetry=false;
     uint32_t resumes=0,suspends=0,lastClass=0,lastId=0,lastLength=0;
-    uint64_t dropped=0;
+    uint64_t dropped=0,padMessages=0,padChanges=0,telemetryMessages=0;
     std::wstring note=L"GIP provider not attached yet";
 };
 
@@ -106,6 +106,7 @@ struct Sink : winrt::implements<Sink,Custom::IGameControllerInputSink,Custom::IG
         std::lock_guard lock(target->mutex);if(!target->enabled)return;
         target->lastClass=static_cast<uint32_t>(messageClass);target->lastId=id;target->lastLength=data.size();
         if(!target->suspended && target->lastClass==1 && id==0 && data.size()==32) {
+            ++target->padMessages;if(!std::equal(data.begin(),data.end(),target->pad.begin()))++target->padChanges;
             std::copy(data.begin(),data.end(),target->pad.begin());target->hasPad=true;return;
         }
         if(IsVendorAnswer(target->lastClass,id,{data.data(),data.size()})) {
@@ -113,6 +114,7 @@ struct Sink : winrt::implements<Sink,Custom::IGameControllerInputSink,Custom::IG
             std::array<uint8_t,60> answer{};std::copy(data.begin(),data.end(),answer.begin());target->answers.push_back(answer);return;
         }
         if(target->suspended || !IsVendorTelemetry(target->lastClass,id,{data.data(),data.size()}))return;
+        ++target->telemetryMessages;
         Sample sample{};sample.received=GetTickCount64();std::copy(data.begin(),data.end(),sample.payload.begin());
         if(target->samples.size()>=128){target->samples.pop_front();++target->dropped;}
         target->activityKnown=true;target->seenTelemetry=true;target->samples.push_back(sample);
@@ -392,6 +394,10 @@ bool ReadVendorTelemetry(const std::shared_ptr<VendorChannel>& channel,uint8_t* 
     dropped=box.dropped;
     if(!box.enabled || box.suspended || box.samples.empty())return false;
     std::copy(box.samples.front().payload.begin(),box.samples.front().payload.end(),data);box.samples.pop_front();return true;
+}
+void VendorCounters(const std::shared_ptr<VendorChannel>& channel,uint64_t* counters) noexcept {
+    std::lock_guard lock(channel->inbox->mutex);auto& box=*channel->inbox;
+    counters[0]=box.padMessages;counters[1]=box.padChanges;counters[2]=box.telemetryMessages;
 }
 void DescribeVendor(const std::shared_ptr<VendorChannel>& channel,wchar_t* text,uint32_t capacity) noexcept {
     if(!text || !capacity)return;

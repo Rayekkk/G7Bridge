@@ -31,8 +31,9 @@ inline bool IsConfigPayload(std::span<const uint8_t> data) {
     // receiver's USB identity and gives the bridge nothing, since telemetry stays at about 62 Hz.
     if(bank>=1 && bank<=4 && page==0)
         return ((address==0x20 || address==0x21) && IsLevel(value)) || (address==0x30 && value<=1);
-    if(bank==0x20 && page==1)           // the dock: light, automatic on/off and sleep minutes
-        return (address==0xF9 && IsLevel(value)) || (address==0xF6 && value<=1) ||
+    // The dock: light (F8 = light setting in use, always 1 as Nexus writes it), wake on lift, sleep minutes.
+    if(bank==0x20 && page==1)
+        return (address==0xF9 && IsLevel(value)) || (address==0xF8 && value==1) || (address==0xF6 && value<=1) ||
             (address==0xF7 && (value==5 || value==10 || value==20));
     return false;
 }

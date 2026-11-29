@@ -138,7 +138,7 @@ public static class PolishText
         ["Motor strength"] = "Siła silników wibracji",
         ["Sleep after"] = "Uśpienie po",
         ["Dock light"] = "Dioda stacji dokującej",
-        ["Turn the controller on and off with the dock"] = "Automatyczne włączanie i wyłączanie pada przez stację",
+        ["Wake the controller when lifted from the dock"] = "Budź pada po zdjęciu ze stacji",
         ["Read again"] = "Odczytaj ponownie",
         ["These settings are saved in the controller, so they also apply without the bridge. Polling rate and motor strength belong to the active profile on the controller. Every change is read back to confirm it. 1000 Hz can only be set in Nexus: it changes how the receiver appears in Windows, and the bridge's gyro data stays at about 62 Hz either way."] =
             "Te ustawienia zapisują się w padzie, więc działają także bez mostka. Polling rate i siła silników należą do aktywnego profilu w padzie. Każda zmiana jest odczytywana z powrotem, żeby potwierdzić zapis. 1000 Hz ustawisz tylko w Nexusie: zmienia to sposób, w jaki odbiornik zgłasza się w Windows, a dane gyro mostka i tak przychodzą z częstotliwością ok. 62 Hz.",

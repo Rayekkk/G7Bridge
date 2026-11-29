@@ -71,3 +71,30 @@ public sealed class GyroOrientation
     }
     public void Reset() { previous=null;Value=Quaternion.Identity; }
 }
+
+// Diagnostics: how much earlier (positive ms) the Windows GIP reading shows a change of the
+// standard buttons than vendor telemetry does. Paired when the second source reaches the same state.
+public sealed class ButtonRace
+{
+    public const PadButtons Standard = PadButtons.A | PadButtons.B | PadButtons.X | PadButtons.Y | PadButtons.LB | PadButtons.RB |
+        PadButtons.Up | PadButtons.Down | PadButtons.Left | PadButtons.Right | PadButtons.View | PadButtons.Menu | PadButtons.L3 | PadButtons.R3;
+    private PadButtons gip, telemetry;
+    private long gipAt = -1, telemetryAt = -1;
+    private readonly List<long> leads = [];
+    public IReadOnlyList<long> Leads => leads;
+    public void Gip(PadButtons buttons, long now)
+    {
+        buttons &= Standard; if (buttons == gip) return;
+        gip = buttons; gipAt = now;
+        if (buttons == telemetry && telemetryAt >= 0) leads.Add(telemetryAt - now);
+    }
+    public void Telemetry(PadButtons buttons, long now)
+    {
+        buttons &= Standard; if (buttons == telemetry) return;
+        telemetry = buttons; telemetryAt = now;
+        if (buttons == gip && gipAt >= 0) leads.Add(now - gipAt);
+    }
+    public string Summary() => leads.Count == 0 ? "no changes" :
+        $"{leads.Count} changes, Windows earlier by {leads.Average():0.#} ms on average (median {leads.Order().ElementAt(leads.Count / 2)}, min {leads.Min()}, max {leads.Max()})";
+    public void Reset() => leads.Clear();
+}

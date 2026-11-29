@@ -689,6 +689,11 @@ var tests = new (string Name, Action Body)[] {
         var block=new byte[]{3,0,0x20,0x11}.Concat(new byte[17]).ToArray();block[4]=50;block[5]=50;
         pad.Accept(PadAnswer(0x05,block));True(pad.Tick(now+=250) is null);
         Equal(PadAccess.Ready,pad.Info.Access);Equal(50,pad.Info.VibrationRight);
+        True(pad.Set(PadSetting.DockLight,25));True(pad.Tick(now+=250)!.Take(6).SequenceEqual(new byte[]{3,0x20,1,0xF8,1,1}));
+        True(pad.Tick(now+=250)!.Take(6).SequenceEqual(new byte[]{3,0x20,1,0xF9,1,25}));
+        True(pad.Tick(now+=250)!.SequenceEqual(new byte[]{4,0x20,1,0xF6,4}));pad.Accept(PadAnswer(0x05,[0x20,1,0xF6,4,1,10,1,25]));
+        True(pad.Tick(now+=250) is null);Equal(PadAccess.Ready,pad.Info.Access);Equal(25,pad.Info.DockLight);
+        Equal(100,PadProtocol.WithDockBlock(new(),[1,10,0,25]).DockLight);
         True(pad.Set(PadSetting.Sleep,20));True(pad.Tick(now+=250)!.Take(6).SequenceEqual(new byte[]{3,0x20,1,0xF7,1,20}));
         True(pad.Tick(now+=250)!.SequenceEqual(new byte[]{4,0x20,1,0xF6,4}));pad.Accept(PadAnswer(0x05,[0x20,1,0xF6,4,1,10,1,100]));
         Equal(PadAccess.Failed,pad.Info.Access);True(pad.Tick(now+=250) is null);
@@ -701,6 +706,14 @@ var tests = new (string Name, Action Body)[] {
         pad.Refresh();True(pad.Tick(10_000)!.SequenceEqual(new byte[]{0x09}));
         pad.Accept(PadAnswer(0x0A,[]));True(pad.Tick(10_250)!.SequenceEqual(new byte[]{0x0B}));
         pad.Accept(PadAnswer(0x0C,[9]));Equal(PadAccess.Failed,pad.Info.Access);True(pad.Tick(10_500) is null);
+    }),
+    ("Button timing pairs the same state from both sources and measures which came first", () => {
+        var race=new ButtonRace();
+        race.Gip(PadButtons.A,100);race.Telemetry(PadButtons.A|PadButtons.L4,112);
+        race.Telemetry(PadButtons.None,200);race.Gip(PadButtons.None,204);
+        race.Gip(PadButtons.Guide,300);
+        True(race.Leads.SequenceEqual(new long[]{12,-4}));True(race.Summary().StartsWith("2 changes"));
+        race.Reset();Equal("no changes",race.Summary());
     }),
     ("Controller setting service codes are unique user codes that do not overlap other commands", () => {
         var codes=PadCommands.Codes.ToArray();

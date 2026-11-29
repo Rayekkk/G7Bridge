@@ -29,6 +29,7 @@ internal sealed class GameInputTransport : IControllerTransport
     [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int g7_pad(IntPtr handle,out NativePad pad);
     [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int g7_send_session(IntPtr handle,byte[] data,uint size,out uint stage,out uint capacity);
     [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int g7_send_config(IntPtr handle,byte[] data,uint size);
+    [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int g7_vendor_counters(IntPtr handle,[Out] ulong[] counters);
     [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int g7_config_answer(IntPtr handle,[Out] byte[] data,uint capacity);
     [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int g7_mode_piece(IntPtr handle,byte left,byte right);
     [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int g7_prepare_vendor(IntPtr handle);
@@ -85,7 +86,7 @@ internal sealed class GameInputTransport : IControllerTransport
             token.ThrowIfCancellationRequested();
             if(clock.ElapsedMilliseconds>=nextVendorStatus){nextVendorStatus=clock.ElapsedMilliseconds+500;LogVendorStatus();}
             if(clock.ElapsedMilliseconds>=nextPad) {
-                nextPad=clock.ElapsedMilliseconds+8;
+                nextPad=clock.ElapsedMilliseconds+2;
                 int padResult=g7_pad(handle,out var p);Check(padResult,"GameInput controller state");
                 if(padResult==0) {
                     var packet=GameInputPackets.Gamepad(p.Buttons,p.LT,p.RT,p.LX,p.LY,p.RX,p.RY);
@@ -122,6 +123,8 @@ internal sealed class GameInputTransport : IControllerTransport
     public static bool IsDisconnected(IOException ex)=>GameInputErrors.IsDisconnected(ex.HResult);
     // Controller settings (PadProtocol); the native layer accepts only its allow-list.
     public void SendConfig(byte[] payload)=>Check(g7_send_config(handle,payload,(uint)payload.Length),"GameSir controller setting");
+    // GIP pad messages, those that changed the pad, telemetry messages; null without the vendor channel.
+    public ulong[]? Counters(){var c=new ulong[3];return g7_vendor_counters(handle,c)==0?c:null;}
     public bool TryConfigAnswer(byte[] data)=>g7_config_answer(handle,data,(uint)data.Length)==0;
     public void SetRumble(uint motors)=>Check(g7_rumble(handle,(ushort)motors,(ushort)(motors>>16)),"Controller rumble");
     private void LogVendorStatus()

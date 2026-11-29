@@ -32,7 +32,7 @@ The interface is in **English**, **Polish** or **Dutch**, following the Windows 
 | Battery | Shown in the window and tray, with alerts at 20 % and 10 % |
 | Rumble | Both main motors, with an adjustable **vibration strength** (off, 25–100 %) |
 | **Pause** | Hands the physical controller back to games without closing the app — from the window, the tray menu, or by **holding View + Menu for 2 s** on the controller. Use it for games outside Steam; hold again to resume |
-| **Controller settings** | Polling rate, motor strength (active profile), sleep timer, dock light, dock power and firmware version, stored in the controller as Nexus does; every change is read back to confirm it |
+| **Controller settings** | Polling rate, motor strength (active profile), sleep timer, dock light, wake on lift from the dock and firmware version, stored in the controller as Nexus does; every change is read back to confirm it |
 | Steam check | The window tells you when Steam is not running |
 | **Settings window** | Start with Windows, vibration strength and rumble test, diagnostics, About |
 | **Updater** | Checks this repository's GitHub releases (at start, at most once a day, can be turned off), downloads the installer, verifies its SHA-256 and runs it |

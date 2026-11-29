@@ -30,7 +30,7 @@ Interfejs jest po **polsku**, angielsku albo holendersku (zgodnie z językiem Wi
 | Bateria | Widoczna w oknie i w zasobniku, ostrzeżenia przy 20 % i 10 % |
 | Wibracje | Oba główne silniki, z regulowaną **siłą wibracji** (wył., 25–100 %) |
 | **Wstrzymanie** | Oddaje fizycznego pada grom bez zamykania programu — z okna, z menu w zasobniku albo **przytrzymując View + Menu przez 2 s** na padzie. Przydatne w grach spoza Steama; ponowne przytrzymanie wznawia mostek |
-| **Ustawienia w padzie** | Polling rate, siła silników wibracji (aktywny profil), czas uśpienia, dioda i automatyczne włączanie przez stację, wersja firmware. Zapisywane w padzie tak jak w Nexusie; każda zmiana jest sprawdzana odczytem |
+| **Ustawienia w padzie** | Polling rate, siła silników wibracji (aktywny profil), czas uśpienia, dioda stacji, budzenie pada po zdjęciu ze stacji, wersja firmware. Zapisywane w padzie tak jak w Nexusie; każda zmiana jest sprawdzana odczytem |
 | Kontrola Steama | Okno informuje, gdy Steam nie jest uruchomiony |
 | **Okno ustawień** | Uruchamianie z Windows, siła wibracji i test, diagnostyka, O programie |
 | **Aktualizacje** | Sprawdza wydania tego repozytorium na GitHubie (przy starcie, najwyżej raz dziennie, można wyłączyć), pobiera instalator, sprawdza jego SHA-256 i go uruchamia |

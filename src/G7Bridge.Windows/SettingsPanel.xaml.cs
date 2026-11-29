@@ -38,7 +38,7 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         foreach(int minutes in PadProtocol.SleepChoices)SleepBox.Items.Add($"{minutes} min");
         DockLightLabel.Text=L.Text("Dock light","Dockverlichting");
         foreach(int level in PadProtocol.Levels)DockLightBox.Items.Add(level==0?L.Text("Off","Uit"):$"{level}%");
-        DockAutoBox.Content=L.Text("Turn the controller on and off with the dock","Controller aan- en uitzetten met het dock");
+        DockAutoBox.Content=L.Text("Wake the controller when lifted from the dock","Controller wekken bij optillen uit het dock");
         PadRefresh.Content=L.Text("Read again","Opnieuw lezen");
         PadNote.Text=L.Text("These settings are saved in the controller, so they also apply without the bridge. Polling rate and motor strength belong to the active profile on the controller. Every change is read back to confirm it. 1000 Hz can only be set in Nexus: it changes how the receiver appears in Windows, and the bridge's gyro data stays at about 62 Hz either way.","Deze instellingen worden in de controller opgeslagen en gelden dus ook zonder de bridge. Pollingfrequentie en motorsterkte horen bij het actieve profiel op de controller. Elke wijziging wordt teruggelezen ter controle. 1000 Hz kan alleen in Nexus: het verandert hoe de ontvanger zich in Windows meldt, en de gyrogegevens van de bridge blijven hoe dan ook rond 62 Hz.");
         WindowHeading.Text=L.Text("Window and start-up","Venster en opstarten");

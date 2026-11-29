@@ -15,5 +15,7 @@ HRESULT SendVendorSession(const std::shared_ptr<VendorChannel>& channel,const ui
 HRESULT SendVendorConfig(const std::shared_ptr<VendorChannel>& channel,const uint8_t* data,uint32_t length) noexcept;
 bool ReadVendorAnswer(const std::shared_ptr<VendorChannel>& channel,uint8_t* data,uint32_t capacity) noexcept;
 bool ReadVendorTelemetry(const std::shared_ptr<VendorChannel>& channel,uint8_t* data,uint32_t capacity,uint64_t& dropped) noexcept;
+// Received GIP pad messages, those that changed the pad state, and telemetry messages.
+void VendorCounters(const std::shared_ptr<VendorChannel>& channel,uint64_t* counters) noexcept;
 void DescribeVendor(const std::shared_ptr<VendorChannel>& channel,wchar_t* text,uint32_t capacity) noexcept;
 }

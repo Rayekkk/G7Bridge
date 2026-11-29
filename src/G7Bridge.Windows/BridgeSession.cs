@@ -26,6 +26,8 @@ internal sealed class BridgeSession : IAsyncDisposable
     private Task steamCreation=Task.CompletedTask;
     private PadConfigurator pad=new();
     private bool padAvailable;
+    // Diagnostics: input rates and how much earlier Windows shows standard buttons than telemetry.
+    private readonly ButtonRace race=new();
     public event Action<string>? Log;
     // Vibration strength applied to the physical motors (0-100 %), set by the service.
     public volatile int RumblePercent=100;
@@ -71,6 +73,7 @@ internal sealed class BridgeSession : IAsyncDisposable
             long nextBegin=0,beginDelay=1000;int unansweredBegins=0;
             // Controller settings are sent halfway between heartbeats, one at a time, once input flows.
             long nextConfig=0;bool padRead=false;var answer=new byte[64];
+            long nextRates=clock.ElapsedMilliseconds+10_000,reportsAt=0;ulong[]? countersAt=null;
             while(!stop.IsCancellationRequested) {
                 bool initialize;lock(sync) initialize=gyroRequested && !gyroInitialized;
                 if(initialize && clock.ElapsedMilliseconds-started>=G7SessionSetup.MinimumStableMilliseconds) {
@@ -118,6 +121,13 @@ internal sealed class BridgeSession : IAsyncDisposable
                     if(command is not null)
                         try {vendor.SendConfig(command);}
                         catch(IOException ex) {lock(sync)pad.Fail("Sending failed: "+ex.Message);}
+                }
+                if(now>=nextRates && transport is GameInputTransport counted) {
+                    nextRates=now+10_000;var counters=counted.Counters();long reports=OutputReports;string buttons;
+                    lock(sync){buttons=race.Summary();race.Reset();}
+                    if(counters is not null && countersAt is not null && counters[1]!=countersAt[1])
+                        Log?.Invoke($"Input over 10 s: GIP pad messages {(counters[0]-countersAt[0])/10.0:0.#}/s ({(counters[1]-countersAt[1])/10.0:0.#}/s changed), telemetry {(counters[2]-countersAt[2])/10.0:0.#}/s, reports to Steam {(reports-reportsAt)/10.0:0.#}/s; standard buttons: {buttons}.");
+                    countersAt=counters;reportsAt=reports;
                 }
                 if(transport is GameInputTransport answers) {
                     bool expecting;lock(sync)expecting=pad.Waiting;
@@ -174,8 +184,9 @@ internal sealed class BridgeSession : IAsyncDisposable
         packets++;
         input.Accept(packet,now);
         if(G7Protocol.TryTelemetry(packet,out var t)) {
-            latest=t;telemetryPackets++;lastTelemetryAt=now;
+            latest=t;telemetryPackets++;lastTelemetryAt=now;race.Telemetry(t!.LowResolutionPad.Buttons,now);
         }
+        else if(G7Protocol.TryGamepad(packet,out var gip))race.Gip(gip.Buttons,now);
         if(packets<=5)Log?.Invoke($"Received: {packet.Length} bytes, report {packet[0]:X2}.");
     }
 

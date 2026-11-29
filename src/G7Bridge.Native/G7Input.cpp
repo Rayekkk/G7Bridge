@@ -249,7 +249,7 @@ API HRESULT __cdecl g7_read(void* handle,uint8_t* data,uint32_t capacity,uint32_
         if(!G7Native::IsVendorConnected(c.vendor))return HRESULT_FROM_WIN32(ERROR_DEVICE_NOT_CONNECTED);
         auto now=GetTickCount64();*time=now*1000;*dropped=0;
         if(now>=c.nextDirectPad && G7Native::ReadVendorPad(c.vendor,data,capacity)) {
-            c.nextDirectPad=now+8;*id=0x20;*size=32;return S_OK;
+            c.nextDirectPad=now+2;*id=0x20;*size=32;return S_OK;
         }
         if(G7Native::ReadVendorTelemetry(c.vendor,data,capacity,*dropped)){*id=0x10;*size=60;return S_OK;}
         return S_FALSE;
@@ -298,6 +298,11 @@ API HRESULT __cdecl g7_send_config(void* handle,const uint8_t* data,uint32_t len
     if(!handle || !data)return E_INVALIDARG;auto& c=*static_cast<Context*>(handle);
     if(!c.vendor)return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
     return G7Native::SendVendorConfig(c.vendor,data,length);
+}
+API HRESULT __cdecl g7_vendor_counters(void* handle,uint64_t* counters) noexcept {
+    if(!handle || !counters)return E_INVALIDARG;auto& c=*static_cast<Context*>(handle);
+    if(!c.vendor)return S_FALSE;
+    G7Native::VendorCounters(c.vendor,counters);return S_OK;
 }
 API HRESULT __cdecl g7_config_answer(void* handle,uint8_t* data,uint32_t capacity) noexcept {
     if(!handle || !data)return E_INVALIDARG;auto& c=*static_cast<Context*>(handle);

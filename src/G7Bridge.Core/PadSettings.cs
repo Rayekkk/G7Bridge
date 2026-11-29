@@ -23,7 +23,7 @@ public sealed record PadInfo
 public static class PadProtocol
 {
     public const byte FirmwareSelector = 0x09, ProfileSelector = 0x0B, DockBank = 0x20;
-    public const ushort ProfileBlock = 0x20, DockBlock = 0x1F6;
+    public const ushort ProfileBlock = 0x20, DockBlock = 0x1F6, DockLightInUse = 0x1F8;
     public static readonly int[] Levels = [0, 25, 50, 75, 100];
     public static readonly int[] SleepChoices = [5, 10, 20];
 
@@ -80,7 +80,8 @@ public static class PadProtocol
     public static PadInfo WithProfileBlock(PadInfo info, ReadOnlySpan<byte> d) => info with {
         VibrationLeft = d[0] <= 100 ? d[0] : -1, VibrationRight = d[1] <= 100 ? d[1] : -1, ReportRate = d[16] <= 2 ? d[16] : -1 };
     public static PadInfo WithDockBlock(PadInfo info, ReadOnlySpan<byte> d) => info with {
-        DockAuto = d[0] <= 1 ? d[0] : -1, SleepMinutes = d[1] != 0 ? d[1] : -1, DockLight = d[3] <= 100 ? d[3] : -1 };
+        // With 0x1F8 at 0 the dock ignores 0x1F9 and Nexus shows 100 % (Nexus 2.5.24 analysis).
+        DockAuto = d[0] <= 1 ? d[0] : -1, SleepMinutes = d[1] != 0 ? d[1] : -1, DockLight = d[2] == 0 ? 100 : d[3] <= 100 ? d[3] : -1 };
 }
 
 // Windows service user-defined control codes (128-255) for the settings above.
@@ -137,6 +138,7 @@ public sealed class PadConfigurator
         Info = Info with { Access = PadAccess.Saving, Error = "" };
         bool profile = PadProtocol.IsProfileSetting(setting);
         if (profile) AskProfile();   // the pad's profile buttons may have changed it
+        if (setting == PadSetting.DockLight) steps.Enqueue(new(() => PadProtocol.Write(PadProtocol.DockBank, PadProtocol.DockLightInUse, 1), null));
         for (int i = 0; i < PadProtocol.Targets(setting, 1).Length; i++) {
             int index = i;
             steps.Enqueue(new(() => {
