@@ -1,6 +1,6 @@
 # Dependencies and provenance
 
-G7 GyroLink source is MIT licensed. Third-party components retain the licenses listed below; the complete notices are in `vendor/licenses/` in the repository and `licenses/` in the installed package. The [redistribution notice](NOTICE.md) applies to bundled components in both repository/source archives and installer packages. Setup presents the unmodified Microsoft GameInput terms for acceptance.
+G7 InputBridge source is MIT licensed. Third-party components retain the licenses listed below; the complete notices are in `vendor/licenses/` in the repository and `licenses/` in the installed package. The [redistribution notice](NOTICE.md) applies to bundled components in both repository/source archives and installer packages. Setup presents the unmodified Microsoft GameInput terms for acceptance.
 
 | Component | Version | Origin / license |
 | --- | --- | --- |
@@ -13,8 +13,6 @@ G7 GyroLink source is MIT licensed. Third-party components retain the licenses l
 | Microsoft GameInput | 3.5.278 | [Official NuGet package](https://www.nuget.org/packages/Microsoft.GameInput/3.5.278), supplied Microsoft license and notices |
 | .NET / ServiceController | 10 / 10.0.0 | Microsoft/.NET, MIT; self-contained runtime included in setup |
 | Microsoft.Extensions abstractions | 10.0.8 | Microsoft/.NET, MIT |
-| libusb | 1.0.30 | [Official release](https://github.com/libusb/libusb/releases/tag/v1.0.30), LGPL-2.1; replaceable DLL and corresponding source archive included |
-| UsbDk | 1.0.22 | [Official release](https://github.com/daynix/UsbDk/releases/tag/v1.00-22), Apache-2.0; historical transport, never automatically installed |
 | Inno Setup (build tool) | 6.7.3 | [Official release](https://github.com/jrsoftware/issrc/releases/tag/is-6_7_3), Inno Setup license |
 
 ## Pinned binaries
@@ -26,7 +24,7 @@ G7 GyroLink source is MIT licensed. Third-party components retain the licenses l
 - HidHide x64 installer: `f4bbbcb82e6258641b887c74bc81c4c5f66e4aa811808dfc304347687b7605f6`
 - Inno Setup compiler installer: `9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732`
 
-HidHide is the upstream signed installer. HIDMaestro carries the original USB/IP transport and verifies its hash before deployment. G7 GyroLink calls only the USB/IP backend installation API; it does not request HIDMaestro's separate UMDF driver or self-signed certificate installation. The local GameInputRedist.dll comes unchanged from Microsoft's official x64 redistributable. No Nexus binaries are distributed.
+HidHide is the upstream signed installer. HIDMaestro carries the original USB/IP transport and verifies its hash before deployment. G7 InputBridge calls only the USB/IP backend installation API; it does not request HIDMaestro's separate UMDF driver or self-signed certificate installation. The local GameInputRedist.dll comes unchanged from Microsoft's official x64 redistributable. No Nexus binaries are distributed.
 
 The GameInput header, loader source, import library and release notes are kept under `vendor/gameinput/`. Runtime/redistributable licensing is governed by the supplied Microsoft terms; it should not be described as though all GameInput binaries were MIT licensed.
 
@@ -38,6 +36,6 @@ The GameInput header, loader source, import library and release notes are kept u
 - Selected physical controller payloads from manually operated Nexus captures informed session framing and independent button decoding. The test fixtures contain controller input only, not raw USB captures, device serial numbers or authentication exchanges.
 - Valve/SDL [Steam controller protocol definitions](https://github.com/libsdl-org/SDL/tree/main/src/joystick/hidapi/steam) and the stock Triton decoder: report layout, button semantics and sensor scaling. See the supplied SDL zlib notice. SDL itself is not a runtime dependency of the app.
 
-The HIDMaestro 2.0.2 `steam-controller-2` profile is embedded as an unmodified upstream template. At runtime, G7 GyroLink sets the virtual compatibility timestamp using Steam's local target version. It uses `extendedReport.send: "submit"` because the bridge owns its IMU timestamps and sends both controller (`0x42`) and battery (`0x43`) reports; the SDK's default clock would retain only the latest raw report. The fixed 4 ms idle repeat stays enabled and repeats the submitted raw frame. The old zero-interval workaround is removed.
+The HIDMaestro 2.0.2 `steam-controller-2` profile is embedded as an unmodified upstream template. At runtime, G7 InputBridge sets the virtual compatibility timestamp using Steam's local target version. It uses `extendedReport.send: "submit"` because the bridge owns its IMU timestamps and sends both controller (`0x42`) and battery (`0x43`) reports; the SDK's default clock would retain only the latest raw report. The fixed 4 ms idle repeat stays enabled and repeats the submitted raw frame. The old zero-interval workaround is removed.
 
-Only the two `instanceSerial` patches for the board and unit strings are removed. This preserves `MXA9960200001` / `FXA9960200001`, the command-channel identity used by existing Steam layouts, together with a keyed USB identity of its own (G7 GyroLink uses a new key, so Steam treats it as a new controller). Other upstream feature responses and patches are retained. Steam's files and the physical controller firmware are not modified. See [upstream G7 Bridge issue #5](https://github.com/link007113/G7Bridge/issues/5) and [upstream issue #72](https://github.com/hifihedgehog/HIDMaestro/issues/72).
+Only the two `instanceSerial` patches for the board and unit strings are removed. This preserves `MXA9960200001` / `FXA9960200001`, the command-channel identity used by existing Steam layouts, together with a keyed USB identity of its own (G7 InputBridge uses a new key, so Steam treats it as a new controller). Other upstream feature responses and patches are retained. Steam's files and the physical controller firmware are not modified. See [upstream G7 Bridge issue #5](https://github.com/link007113/G7Bridge/issues/5) and [upstream issue #72](https://github.com/hifihedgehog/HIDMaestro/issues/72).

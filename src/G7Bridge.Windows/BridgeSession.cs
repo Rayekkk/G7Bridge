@@ -10,8 +10,6 @@ internal sealed class BridgeSession : IAsyncDisposable
     private readonly object sync=new();
     private readonly InputState input=new();
     private readonly Stopwatch clock=Stopwatch.StartNew();
-    private readonly Queue<byte[]> frames=new();
-    private readonly Queue<byte[]> rawFrames=new();
     private CancellationTokenSource? cancellation;
     private Task? running;
     private SteamOutput? steam;
@@ -32,8 +30,6 @@ internal sealed class BridgeSession : IAsyncDisposable
 
     public BridgeSettings Settings { get { lock(sync) return SettingsStore.Clone(settings); } set { ButtonLearning.Validate(value);lock(sync) settings=SettingsStore.Clone(value); } }
     public SessionStatus Status { get { lock(sync) return new(packets,telemetryPackets,latest,input.Snapshot(clock.ElapsedMilliseconds,settings),connected,steam is not null,steam?.HapticPackets??0,phase,gyroRequested); } }
-    public byte[][] RecentFrames { get { lock(sync) return frames.Select(p=>p.ToArray()).ToArray(); } }
-    public byte[][] RecentRawFrames { get { lock(sync) return rawFrames.Select(p=>p.ToArray()).ToArray(); } }
     public bool IsRunning=>running is { IsCompleted:false };
     public string NativeInstanceId {get{lock(sync)return nativeInstanceId;}}
     public long OutputReports {get{lock(sync)return steam?.Reports??0;}}
@@ -45,7 +41,7 @@ internal sealed class BridgeSession : IAsyncDisposable
         if(IsRunning) throw new InvalidOperationException("An input session is already running.");
         cancellation?.Dispose();cancellation=new();
         lock(sync) {
-            input.Reset();frames.Clear();rawFrames.Clear();latest=null;packets=telemetryPackets=0;
+            input.Reset();latest=null;packets=telemetryPackets=0;
             gyroRequested=gyroInitialized=false;connected=false;transportKind=device.Transport;
             nativeInstanceId="";
             phase=device.Transport=="GameInput"?"Opening the Windows controller channel":"Opening receiver; USB takeover may briefly reconnect it";
@@ -60,7 +56,7 @@ internal sealed class BridgeSession : IAsyncDisposable
         IControllerTransport? transport=null;
         try {
             transport=Open(device);
-            bool heartbeatEnabled=device.Transport=="HID" || G7DeviceCatalog.IsSessionIdentity(G7DeviceCatalog.Vendor,device.ProductId);
+            bool heartbeatEnabled=G7DeviceCatalog.IsSessionIdentity(G7DeviceCatalog.Vendor,device.ProductId);
             lock(sync) { connected=true;exclusive=transport.Exclusive;nativeInstanceId=(transport as GameInputTransport)?.InstanceId??"";gyroInitialized=heartbeatEnabled;phase="Receiver connected — reading input"; }
             Log?.Invoke(heartbeatEnabled ? "Connected. Documented session heartbeats active; controller profiles are unchanged." :
                 "Connected. Reading ordinary input. Gyro activation is requested by the controller service.");
@@ -77,7 +73,7 @@ internal sealed class BridgeSession : IAsyncDisposable
                     (transport,device)=await InitializeGyro(device,transport,stop);
                     started=clock.ElapsedMilliseconds;nextHeartbeat=0;seq=0;monitor=new();heartbeatEnabled=true;beginPending=true;
                     lock(sync) {
-                        input.Reset();latest=null;frames.Clear();packetsAtStart=packets;gyroAtStart=telemetryPackets;
+                        input.Reset();latest=null;packetsAtStart=packets;gyroAtStart=telemetryPackets;
                         connected=true;exclusive=transport.Exclusive;phase="GameSir session open — waiting for motion data";
                         nativeInstanceId=(transport as GameInputTransport)?.InstanceId??"";
                     }
@@ -154,10 +150,10 @@ internal sealed class BridgeSession : IAsyncDisposable
 
     private void RecordPacket(ReadOnlySpan<byte> packet,long now)
     {
-        packets++;rawFrames.Enqueue(packet.ToArray());while(rawFrames.Count>64)rawFrames.Dequeue();
+        packets++;
         input.Accept(packet,now);
         if(G7Protocol.TryTelemetry(packet,out var t)) {
-            latest=t;telemetryPackets++;lastTelemetryAt=now;frames.Enqueue(t!.Report);while(frames.Count>64)frames.Dequeue();
+            latest=t;telemetryPackets++;lastTelemetryAt=now;
         }
         if(packets<=5)Log?.Invoke($"Received: {packet.Length} bytes, report {packet[0]:X2}.");
     }
@@ -166,7 +162,7 @@ internal sealed class BridgeSession : IAsyncDisposable
     {
         lock(sync) {
             if(!connected)throw new InvalidOperationException("Wait until the receiver is connected before requesting gyro activation.");
-            if(!exclusive && transportKind!="GameInput")throw new InvalidOperationException("GameSir session start requires Windows GameInput or USB / UsbDk.");
+            if(!exclusive && transportKind!="GameInput")throw new InvalidOperationException("GameSir session start requires the Windows GameInput channel.");
             if(gyroRequested || gyroInitialized || input.Snapshot(clock.ElapsedMilliseconds,settings).HasTelemetry) {
                 Log?.Invoke("GameSir session start was already requested or gyro is active. No second handshake will be sent.");return;
             }
@@ -175,77 +171,12 @@ internal sealed class BridgeSession : IAsyncDisposable
         Log?.Invoke("GameSir session start requested. A single mode switch may briefly reconnect the receiver.");
     }
 
-    private async Task<(IControllerTransport Transport,ControllerDevice Device)> InitializeGyro(ControllerDevice original,IControllerTransport current,CancellationToken stop)
-    {
-        if(current is GameInputTransport native)return await InitializeNativeGyro(original,native,stop);
-        // Validate stable identity before transmitting any mode-switch bytes.
-        _=G7SessionSetup.FindTransitionTarget(original.Key,[]);
-        if(original.Transport!="UsbDk")throw new InvalidOperationException("This gyro startup route requires UsbDk.");
-        if(original.ProductId!=0x100A)return(current,original);
-        Log?.Invoke("Documented gamesirapp startup: five parts, with empty flush packets between them.");
-        var handshake=G7SessionSetup.HandshakePackets();
-        bool sequenceCompleted=false;
-        try {
-            for(int i=0;i<handshake.Length;i++) {
-                stop.ThrowIfCancellationRequested();
-                try {current.Write(handshake[i]);}
-                catch(UsbTransferException ex) when(i==handshake.Length-1 && ex.ErrorCode is -4 or -1) {
-                    Log?.Invoke("Receiver disappeared at the last startup packet; waiting for its new USB identity.");break;
-                }
-                await Task.Delay(G7SessionSetup.HandshakeSpacingMilliseconds,stop);
-            }
-            sequenceCompleted=true;
-        } finally {
-            // These messages share the Xbox rumble envelope. End a cancelled
-            // partial sequence with the already documented neutral flush.
-            if(!sequenceCompleted)TryNeutralFlush(current);
-        }
-        // Do not immediately hand the 100A device back to Windows while its
-        // firmware is still scheduling reenumeration (~1.5 seconds upstream).
-        var waiting=Stopwatch.StartNew();var buffer=new byte[64];bool disappeared=false;
-        while(waiting.ElapsedMilliseconds<5_000) {
-            stop.ThrowIfCancellationRequested();
-            try {
-                int n=current.Read(buffer,stop);
-                if(n>0)lock(sync)RecordPacket(buffer.AsSpan(0,n),clock.ElapsedMilliseconds);
-            } catch(UsbTransferException ex) when(ex.ErrorCode is -4 or -1) {disappeared=true;break;}
-            await Task.Delay(20,stop);
-        }
-        if(!disappeared)TryNeutralFlush(current);
-        current.Dispose();
-        lock(sync)phase="Waiting for the same receiver after the GameSir mode switch";
-        var deadline=Stopwatch.StartNew();string? lastSeen=null,stableKey=null;ushort stablePid=0;int stableCount=0;
-        while(deadline.ElapsedMilliseconds<G7SessionSetup.ReenumerationTimeoutMilliseconds) {
-            await Task.Delay(350,stop);
-            var devices=UsbTransport.Enumerate(includeUnknownGameSir:true);
-            var samePort=devices.Where(d=>d.Key==original.Key).ToArray();
-            string seen=samePort.Length==0 ? "temporarily absent" : string.Join(", ",samePort.Select(d=>$"3537:{d.ProductId:X4}"));
-            if(seen!=lastSeen){
-                Log?.Invoke($"USB port {original.Key}: {seen}.");
-                if(samePort.Length==0 && devices.Count>0)
-                    Log?.Invoke("Other visible GameSir identities (not opened): "+string.Join(", ",devices.Select(d=>$"{d.ProductId:X4} op {d.Key}")));
-                lastSeen=seen;
-            }
-            var target=G7SessionSetup.FindTransitionTarget(original.Key,devices.Select(d=>new UsbDeviceIdentity(d.Key,0x3537,d.ProductId)).ToArray());
-            if(target is null){stableCount=0;continue;}
-            if(target.Value.PhysicalKey==stableKey && target.Value.Product==stablePid)stableCount++;else{stableKey=target.Value.PhysicalKey;stablePid=target.Value.Product;stableCount=1;}
-            if(stableCount<2)continue;
-            var device=samePort.Single(d=>d.ProductId==target.Value.Product);
-            Log?.Invoke($"GameSir mode switch observed: {original.ProductId:X4} → {device.ProductId:X4}. Reopening the same USB port.");
-            IControllerTransport? opened=null;
-            try {
-                opened=new UsbTransport(device,message=>Log?.Invoke(message));stop.ThrowIfCancellationRequested();
-                return(opened,device);
-            } catch {opened?.Dispose();throw;}
-        }
-        throw new IOException("No supported GIP session identity (106B/1004) appeared on the same USB port within 15 seconds. Last seen: "+lastSeen+". No automatic retry. Save diagnostics.");
-    }
+    private Task<(IControllerTransport Transport,ControllerDevice Device)> InitializeGyro(ControllerDevice original,IControllerTransport current,CancellationToken stop)
+        =>current is GameInputTransport native?InitializeNativeGyro(original,native,stop):throw new InvalidOperationException("Gyro activation needs the Windows GameInput channel.");
 
-    private IControllerTransport Open(ControllerDevice device)=>device.Transport switch {
-        "GameInput"=>new GameInputTransport(device,message=>Log?.Invoke(message)),
-        "HID"=>new HidTransport(device),
-        _=>new UsbTransport(device,message=>Log?.Invoke(message))
-    };
+    private IControllerTransport Open(ControllerDevice device)=>device.Transport=="GameInput"
+        ?new GameInputTransport(device,message=>Log?.Invoke(message))
+        :throw new InvalidOperationException("Unsupported controller transport: "+device.Transport);
 
     private async Task<(IControllerTransport Transport,ControllerDevice Device)> InitializeNativeGyro(ControllerDevice original,GameInputTransport current,CancellationToken stop)
     {

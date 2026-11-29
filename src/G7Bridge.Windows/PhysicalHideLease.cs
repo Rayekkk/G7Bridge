@@ -67,7 +67,7 @@ internal sealed class PhysicalHideLease : IDisposable
     internal static void CheckAvailable()
     {
         var client=new HidHideControlService();
-        if(!client.IsInstalled || !client.IsOperational)throw new IOException("The HidHide driver is not available yet. Complete G7 GyroLink setup.");
+        if(!client.IsInstalled || !client.IsOperational)throw new IOException("The HidHide driver is not available yet. Complete G7 InputBridge setup.");
         if(client.IsAppListInverted)throw new IOException("HidHide uses an inverted application list; the existing setting will not be changed.");
     }
     internal PhysicalHideLease(string instance,string location):this(instance,InputDescendants(instance))

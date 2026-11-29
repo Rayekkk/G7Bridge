@@ -10,5 +10,4 @@
 *.lib binary
 *.exe binary
 *.msi binary
-*.bz2 binary
 vendor/** -whitespace

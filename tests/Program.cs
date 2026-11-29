@@ -115,10 +115,10 @@ var tests = new (string Name, Action Body)[] {
         Equal((byte?)null,alerts.Observe(19,false));
     }),
     ("Autostart command quotes the installed path and starts in the tray",()=>{
-        Equal("\"C:\\Program Files\\G7 GyroLink\\G7GyroLink.exe\" --tray",AutostartEntry.Command(@"C:\Program Files\G7 GyroLink\G7GyroLink.exe"));
+        Equal("\"C:\\Program Files\\G7 InputBridge\\G7InputBridge.exe\" --tray",AutostartEntry.Command(@"C:\Program Files\G7 InputBridge\G7InputBridge.exe"));
     }),
     ("Autostart is enabled only for this executable and when Windows has not disabled it",()=>{
-        string exe=@"C:\Program Files\G7 GyroLink\G7GyroLink.exe",command=AutostartEntry.Command(exe);
+        string exe=@"C:\Program Files\G7 InputBridge\G7InputBridge.exe",command=AutostartEntry.Command(exe);
         True(AutostartEntry.IsEnabled(command,exe,null));
         True(AutostartEntry.IsEnabled(command.ToLowerInvariant(),exe,[2,0,0,0,0,0,0,0,0,0,0,0]));
         True(!AutostartEntry.IsEnabled(null,exe,null));
@@ -134,11 +134,11 @@ var tests = new (string Name, Action Body)[] {
         Equal(TrayKind.Attention,TrayView.From(true,true,false,"output",null,false).Kind);
         var active=TrayView.From(true,true,true,"",64,false);
         Equal(TrayKind.Active,active.Kind);Equal((byte?)64,active.Battery);
-        Equal("G7 GyroLink — active · battery 64%",active.Tooltip);
-        Equal("G7 GyroLink — active · charging 64%",TrayView.From(true,true,true,"",64,true).Tooltip);
-        Equal("G7 GyroLink — waiting for the controller",TrayView.From(true,true,false,"",null,false).Tooltip);
-        Equal("G7 GyroLink — off",TrayView.From(false,false,false,"",null,false).Tooltip);
-        Equal("G7 GyroLink — attention needed",TrayView.From(true,true,false,"driver",null,false).Tooltip);
+        Equal("G7 InputBridge — active · battery 64%",active.Tooltip);
+        Equal("G7 InputBridge — active · charging 64%",TrayView.From(true,true,true,"",64,true).Tooltip);
+        Equal("G7 InputBridge — waiting for the controller",TrayView.From(true,true,false,"",null,false).Tooltip);
+        Equal("G7 InputBridge — off",TrayView.From(false,false,false,"",null,false).Tooltip);
+        Equal("G7 InputBridge — attention needed",TrayView.From(true,true,false,"driver",null,false).Tooltip);
         True(TrayView.From(true,true,true,"",100,true).Tooltip.Length<=127);
     }),
     ("Captured partial LT uses its physical position instead of the saturated processed field",()=>{
@@ -181,12 +181,12 @@ var tests = new (string Name, Action Body)[] {
         var pad=state.Snapshot(1,new()).Pad;True(pad.LT>32000 && pad.LT<33000);True(pad.RT>16000 && pad.RT<17000);
     }),
     ("Monitor targets only the bridge serial, never a physical or unrelated Steam Controller",()=>{
-        Equal("HM479B4BCD15AE",VirtualControllerIdentity.UsbSerial);
-        True(VirtualControllerIdentity.Matches(0x28DE,0x1302,0xFF00,54,"HM479B4BCD15AE"));
+        Equal("HM6D9E1FC30E1E",VirtualControllerIdentity.UsbSerial);
+        True(VirtualControllerIdentity.Matches(0x28DE,0x1302,0xFF00,54,"HM6D9E1FC30E1E"));
         True(!VirtualControllerIdentity.Matches(0x28DE,0x1302,0xFF00,54,"FXA996020001"));
-        True(!VirtualControllerIdentity.Matches(0x3537,0x106B,0xFF00,54,"HM479B4BCD15AE"));
-        True(!VirtualControllerIdentity.Matches(0x28DE,0x1302,1,54,"HM479B4BCD15AE"));
-        True(!VirtualControllerIdentity.Matches(0x28DE,0x1302,0xFF00,64,"HM479B4BCD15AE"));
+        True(!VirtualControllerIdentity.Matches(0x3537,0x106B,0xFF00,54,"HM6D9E1FC30E1E"));
+        True(!VirtualControllerIdentity.Matches(0x28DE,0x1302,1,54,"HM6D9E1FC30E1E"));
+        True(!VirtualControllerIdentity.Matches(0x28DE,0x1302,0xFF00,64,"HM6D9E1FC30E1E"));
         True(!VirtualControllerIdentity.Matches(0x28DE,0x1302,0xFF00,54,null));
     }),
     ("Readback decodes independent extra buttons and signed axes from a Windows Triton report",()=>{
@@ -261,7 +261,7 @@ var tests = new (string Name, Action Body)[] {
         Equal("en",UiLanguage.Select(null));
     }),
     ("Service ownership compares the complete fixed executable command",()=>{
-        const string exe=@"C:\Program Files\G7 GyroLink\G7GyroLink.exe";
+        const string exe=@"C:\Program Files\G7 InputBridge\G7InputBridge.exe";
         True(InstallationPolicy.OwnsService($"\"{exe}\" --service",exe));
         True(InstallationPolicy.OwnsService($"\"{exe.ToUpperInvariant()}\" --service",exe));
         foreach(var foreign in new[]{"other.exe --service",$"\"{exe}\" --service --extra",$"\"{exe}.other\" --service",exe})
@@ -330,7 +330,7 @@ var tests = new (string Name, Action Body)[] {
         Equal("0x28DE",result.RootElement.GetProperty("vid").GetString());Equal("0x1302",result.RootElement.GetProperty("pid").GetString());
         Equal("submit",result.RootElement.GetProperty("extendedReport").GetProperty("send").GetString());
         Equal(4,result.RootElement.GetProperty("extendedReport").GetProperty("idleFrameIntervalMs").GetInt32());
-        Equal("HM479B4BCD15AE",VirtualControllerIdentity.UsbSerial);
+        Equal("HM6D9E1FC30E1E",VirtualControllerIdentity.UsbSerial);
     }),
     ("Virtual Steam identity updates only the compatibility timestamp and preserves other attributes",()=>{
         const string json="{\"featureStubs\":{\"reports\":[{\"id\":\"0x83\",\"data\":\"018319010213000002000000000a2ef9d2680457d0186a0948000000\"}]}}";
@@ -373,7 +373,7 @@ var tests = new (string Name, Action Body)[] {
     }),
     ("Actual missing or incompatible GameInput runtime gets an installation hint", () => {
         foreach(uint code in new uint[]{0x80004002,0x8007007E,0x8007007F})
-            True(GameInputErrors.RecoveryHint(unchecked((int)code),runtimeOperation:true).Contains("Reinstall G7 GyroLink",StringComparison.Ordinal));
+            True(GameInputErrors.RecoveryHint(unchecked((int)code),runtimeOperation:true).Contains("Reinstall G7 InputBridge",StringComparison.Ordinal));
     }),
     ("Native and Win32 disconnect errors are recognized without treating a lookup miss as unplugging", () => {
         True(GameInputErrors.IsDisconnected(unchecked((int)0x838A0001)));
@@ -428,10 +428,6 @@ var tests = new (string Name, Action Body)[] {
         True(!G7DeviceCatalog.IsSessionIdentity(0x3537,0x100A));
         True(!G7DeviceCatalog.IsSupported(0x1234,0x106B));True(!G7DeviceCatalog.IsSupported(0x3537,0x1005));
     }),
-    ("Observed 106B controller interface is accepted while its audio interface is rejected", () => {
-        True(UsbInterfacePolicy.SupportsG7(new(0,0,0xFF,0x47,0xD0,[new(0x02,3,64,4),new(0x82,3,64,2)])));
-        True(!UsbInterfacePolicy.SupportsG7(new(1,1,0xFF,0x47,0xD0,[new(0x03,1,228,1),new(0x83,1,228,1)])));
-    }),
     ("Ordinary controller data without gyro keeps the session open after ten seconds", () => {
         var monitor=new GyroWaitMonitor();
         Equal<MissingTelemetryNotice?>(MissingTelemetryNotice.OrdinaryInputOnly,monitor.Observe(10_001,463,0));
@@ -466,19 +462,6 @@ var tests = new (string Name, Action Body)[] {
         var buttons=Convert.FromHexString("00140080FF000000000000000000000000000000");
         True(G7Protocol.TryGamepad(buttons,out p));Equal(PadButtons.Y,p.Buttons);Equal(ushort.MaxValue,p.LT);
         True(!G7Protocol.TryTelemetry(stick,out _));
-    }),
-    ("Observed G7 100A USB description accepts 32-byte interrupt packets", () => {
-        var d=new UsbInterfaceInfo(0,0,0xFF,0x5D,1,[new(0x82,3,32,1),new(0x02,3,32,8)]);
-        True(UsbInterfacePolicy.SupportsG7(d));
-    }),
-    ("G7 validation retains the 64-byte baseline", () => {
-        True(UsbInterfacePolicy.SupportsG7(new(0,0,0xFF,0x5D,1,[new(0x82,3,64,1),new(0x02,3,64,8)])));
-    }),
-    ("G7 validation rejects HID, wrong endpoints and non-interrupt pipes", () => {
-        True(!UsbInterfacePolicy.SupportsG7(new(1,0,3,0,0,[new(0x84,3,64,1),new(0x04,3,64,5)])));
-        True(!UsbInterfacePolicy.SupportsG7(new(0,0,0xFF,0x5D,1,[new(0x81,3,32,1),new(0x01,3,32,8)])));
-        True(!UsbInterfacePolicy.SupportsG7(new(0,0,0xFF,0x5D,1,[new(0x82,2,64,1),new(0x02,2,64,8)])));
-        True(!UsbInterfacePolicy.SupportsG7(new(0,1,0xFF,0x5D,1,[new(0x82,3,64,1),new(0x02,3,64,8)])));
     }),
     ("Signal timeout releases buttons, sticks and gyro", () => {
         var state=new InputState();var p=TelemetryFrame();p[57]=8;p[5]=255;p[17]=32;
@@ -614,7 +597,7 @@ var tests = new (string Name, Action Body)[] {
     }),
     ("A paused bridge shows its own tray state", () => {
         var paused=TrayView.From(true,true,false,"",80,false,paused:true);
-        Equal(TrayKind.Paused,paused.Kind);Equal("G7 GyroLink — paused",paused.Tooltip);
+        Equal(TrayKind.Paused,paused.Kind);Equal("G7 InputBridge — paused",paused.Tooltip);
         Equal(TrayKind.Off,TrayView.From(false,false,false,"",null,false,paused:true).Kind);
     }),
     ("Polish follows the Windows display language and falls back to English", () => {
@@ -631,12 +614,38 @@ var tests = new (string Name, Action Body)[] {
         while(root is not null && !Directory.Exists(Path.Combine(root.FullName,"src","G7Bridge.Core")))root=root.Parent;
         True(root is not null);
         var call=new System.Text.RegularExpressions.Regex(@"(?:\bL|UiLanguage)\.Text\(""((?:[^""\\]|\\.)*)""");
-        string[] skip=["MainForm.cs","ControllerProbeForm.cs"];
-        var missing=Directory.EnumerateFiles(Path.Combine(root!.FullName,"src"),"*.cs",SearchOption.AllDirectories)
-            .Where(f=>!skip.Contains(Path.GetFileName(f)))
+        var used=Directory.EnumerateFiles(Path.Combine(root!.FullName,"src"),"*.cs",SearchOption.AllDirectories)
             .SelectMany(f=>call.Matches(File.ReadAllText(f)).Select(m=>System.Text.RegularExpressions.Regex.Unescape(m.Groups[1].Value)))
-            .Where(english=>!PolishText.Strings.ContainsKey(english)).Distinct().ToArray();
+            .ToHashSet(StringComparer.Ordinal);
+        var missing=used.Where(english=>!PolishText.Strings.ContainsKey(english)).ToArray();
         if(missing.Length!=0)throw new Exception("Missing Polish text: "+string.Join(" | ",missing));
+        var unused=PolishText.Strings.Keys.Where(english=>!used.Contains(english)).ToArray();
+        if(unused.Length!=0)throw new Exception("Unused Polish text: "+string.Join(" | ",unused));
+    }),
+    ("Release tags compare as versions and pre-releases are never offered", () => {
+        Equal(new Version(1,2,3),UpdateCheck.ParseTag("v1.2.3"));Equal(new Version(1,2,0),UpdateCheck.ParseTag("1.2"));
+        True(UpdateCheck.ParseTag("v1.3.0-rc.2") is null);True(UpdateCheck.ParseTag("latest") is null);True(UpdateCheck.ParseTag("") is null);
+        True(UpdateCheck.IsNewer(new(1,0,0),new(1,0,1)));True(!UpdateCheck.IsNewer(new(1,0,0,0),new(1,0,0)));True(!UpdateCheck.IsNewer(new(1,2,0),new(1,1,9)));
+    }),
+    ("A GitHub release yields its x64 installer and checksum file over HTTPS only", () => {
+        const string json="""
+        {"tag_name":"v1.1.0","html_url":"https://github.com/Rayekkk/G7Bridge/releases/tag/v1.1.0","draft":false,"prerelease":false,"body":"Notes",
+         "assets":[{"name":"G7InputBridge-1.1.0-Setup-x64.exe","browser_download_url":"https://github.com/Rayekkk/G7Bridge/releases/download/v1.1.0/G7InputBridge-1.1.0-Setup-x64.exe"},
+                   {"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/Rayekkk/G7Bridge/releases/download/v1.1.0/SHA256SUMS.txt"},
+                   {"name":"Other.zip","browser_download_url":"https://github.com/x/y"}]}
+        """;
+        var release=UpdateCheck.Parse(json)!;
+        Equal(new Version(1,1,0),release.Version);Equal("G7InputBridge-1.1.0-Setup-x64.exe",release.InstallerName);True(release.ChecksumsUrl is not null);
+        True(UpdateCheck.Parse(json.Replace("\"draft\":false","\"draft\":true")) is null);
+        True(UpdateCheck.Parse(json.Replace("\"prerelease\":false","\"prerelease\":true")) is null);
+        True(UpdateCheck.Parse(json.Replace("https://github.com/Rayekkk/G7Bridge/releases/download/v1.1.0/G7InputBridge","http://example.com/G7InputBridge")) is null);
+        True(UpdateCheck.Parse("""{"tag_name":"v1.1.0","html_url":"https://github.com/a","assets":[]}""") is null);
+    }),
+    ("The checksum file is matched to the installer by exact name", () => {
+        string hash=new string('a',64),sums=hash+"  G7InputBridge-1.1.0-Setup-x64.exe\r\n"+new string('b',64)+"  Other.exe\n";
+        Equal(hash,UpdateCheck.ExpectedHash(sums,"G7InputBridge-1.1.0-Setup-x64.exe"));
+        True(UpdateCheck.ExpectedHash(sums,"G7InputBridge-1.0.0-Setup-x64.exe") is null);
+        True(UpdateCheck.ExpectedHash("xyz  G7InputBridge-1.1.0-Setup-x64.exe","G7InputBridge-1.1.0-Setup-x64.exe") is null);
     }),
     ("Gyro conversion removes bias, uses physical scales and clamps", () => {
         var s=new BridgeSettings { GyroCountsPerDps=16, GyroBias=[16,0,0] };

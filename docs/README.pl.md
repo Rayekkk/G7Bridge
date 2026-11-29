@@ -1,8 +1,8 @@
-# G7 GyroLink — instrukcja
+# G7 InputBridge — instrukcja
 
-**G7 GyroLink zamienia GameSir G7 Pro podłączonego przez odbiornik 2.4 GHz w wirtualny Steam Controller, z gyro i czterema dodatkowymi przyciskami (L4/R4/L5/R5) w Steam Input.**
+**G7 InputBridge zamienia GameSir G7 Pro podłączonego przez odbiornik 2.4 GHz w wirtualny Steam Controller, z gyro i czterema dodatkowymi przyciskami (L4/R4/L5/R5) w Steam Input.**
 
-Program rozwija **Rayekkk**. Powstał jako fork [G7 Bridge autorstwa link007113](https://github.com/link007113/G7Bridge) (licencja MIT). Ma własną nazwę, instalator, usługę i tożsamość, a jego instalator usuwa wcześniej zainstalowany G7 Bridge.
+Program rozwija **Rayekkk**. Powstał jako fork [G7 Bridge autorstwa link007113](https://github.com/link007113/G7Bridge) (licencja MIT). Ma własną nazwę, instalator, usługę i tożsamość, a jego instalator usuwa wcześniej zainstalowany G7 Bridge albo G7 GyroLink.
 
 ## Wymagania
 
@@ -13,9 +13,9 @@ Program rozwija **Rayekkk**. Powstał jako fork [G7 Bridge autorstwa link007113]
 
 ## Instalacja i gra
 
-1. Uruchom **`G7GyroLink-<wersja>-Setup-x64.exe`**, zatwierdź prośbę o uprawnienia i warunki Microsoft GameInput. Wcześniejszy G7 Bridge zostanie najpierw usunięty (zamknij go wcześniej z menu w zasobniku). Jeśli instalator poprosi, uruchom ponownie Windows.
+1. Uruchom **`G7InputBridge-<wersja>-Setup-x64.exe`**, zatwierdź prośbę o uprawnienia i warunki Microsoft GameInput. Wcześniejszy G7 Bridge zostanie najpierw usunięty (zamknij go wcześniej z menu w zasobniku). Jeśli instalator poprosi, uruchom ponownie Windows.
 2. Zamknij GameSir Nexus, podłącz odbiornik i włącz pada.
-3. Otwórz **G7 GyroLink**. Gdy wszystko jest gotowe, okno chowa się do zasobnika.
+3. Otwórz **G7 InputBridge**. Gdy wszystko jest gotowe, okno chowa się do zasobnika.
 4. W **Steam → Ustawienia → Kontroler** zobaczysz **Steam Controller**. Włącz Steam Input dla gry i przypisz gyro, L4/R4/L5/R5 oraz Share w jej układzie sterowania.
 
 Interfejs jest po **polsku**, angielsku albo holendersku (zgodnie z językiem Windows) i w jasnym lub ciemnym motywie (zgodnie z Windows).
@@ -31,6 +31,8 @@ Interfejs jest po **polsku**, angielsku albo holendersku (zgodnie z językiem Wi
 | Wibracje | Oba główne silniki, z regulowaną **siłą wibracji** (wył., 25–100 %) |
 | **Wstrzymanie** | Oddaje fizycznego pada grom bez zamykania programu — z okna, z menu w zasobniku albo **przytrzymując View + Menu przez 2 s** na padzie. Przydatne w grach spoza Steama; ponowne przytrzymanie wznawia mostek |
 | Kontrola Steama | Okno informuje, gdy Steam nie jest uruchomiony |
+| **Okno ustawień** | Uruchamianie z Windows, siła wibracji i test, diagnostyka, O programie |
+| **Aktualizacje** | Sprawdza wydania tego repozytorium na GitHubie (przy starcie, najwyżej raz dziennie, można wyłączyć), pobiera instalator, sprawdza jego SHA-256 i go uruchamia |
 | Wibracje spustów, haptyka trackpadów | Nieobsługiwane |
 
 ## Codzienne użycie
@@ -41,9 +43,9 @@ Interfejs jest po **polsku**, angielsku albo holendersku (zgodnie z językiem Wi
 
 ## Co instaluje instalator
 
-Program trafia do `C:\Program Files\G7 GyroLink`, a ustawienia i diagnostyka do `%PROGRAMDATA%\G7GyroLink`. Usługa `G7GyroLink` działa jako **LocalSystem**; zwykli użytkownicy mogą ją tylko sprawdzać, włączać, wyłączać, wstrzymywać i zmieniać siłę wibracji. Instalator dodaje **HidHide** i wirtualne USB **usbip-win2** (przez HIDMaestro). Gdy mostek działa, przed grami ukrywane są tylko starsze interfejsy XInput/HID odbiornika; po zatrzymaniu mostek zdejmuje swoją regułę. Program nie aktualizuje firmware i nie zmienia profili w padzie.
+Program trafia do `C:\Program Files\G7 InputBridge`, a ustawienia i diagnostyka do `%PROGRAMDATA%\G7InputBridge`. Usługa `G7InputBridge` działa jako **LocalSystem**; zwykli użytkownicy mogą ją tylko sprawdzać, włączać, wyłączać, wstrzymywać i zmieniać siłę wibracji. Instalator dodaje **HidHide** i wirtualne USB **usbip-win2** (przez HIDMaestro). Gdy mostek działa, przed grami ukrywane są tylko starsze interfejsy XInput/HID odbiornika; po zatrzymaniu mostek zdejmuje swoją regułę. Program nie aktualizuje firmware i nie zmienia profili w padzie. Jedyne połączenie z siecią to sprawdzanie aktualizacji na GitHubie.
 
-**Odinstalowanie:** Ustawienia Windows → Aplikacje → Zainstalowane aplikacje → G7 GyroLink. Wspólne sterowniki HidHide/USB zostają, bo mogą ich używać inne programy.
+**Odinstalowanie:** Ustawienia Windows → Aplikacje → Zainstalowane aplikacje → G7 InputBridge. Wspólne sterowniki HidHide/USB zostają, bo mogą ich używać inne programy.
 
 ## Problemy
 
@@ -53,7 +55,7 @@ Program trafia do `C:\Program Files\G7 GyroLink`, a ustawienia i diagnostyka do 
 | Pad nadal ukryty po awarii | Włącz mostek raz i wyłącz; program o tym ostrzega. |
 | Gra spoza Steama nie widzi pada | Wstrzymaj mostek (View + Menu przez 2 s) albo dodaj grę do Steama. |
 | Gyro lub tylne przyciski nic nie robią | Włącz Steam Input dla gry i przypisz te wejścia. |
-| Instalacja się nie udaje | Zobacz `%PROGRAMDATA%\G7GyroLink\setup-error.txt` i log Inno Setup w `%TEMP%`. |
+| Instalacja się nie udaje | Zobacz `%PROGRAMDATA%\G7InputBridge\setup-error.txt` i log Inno Setup w `%TEMP%`. |
 
 Przy zgłaszaniu problemu użyj **Zapisz diagnostykę** i przejrzyj plik przed publikacją.
 

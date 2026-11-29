@@ -1,4 +1,4 @@
-> Historical validation record of the upstream G7 Bridge (1.3.0-rc.2) that G7 GyroLink is based on. Hardware checks for G7 GyroLink itself (receiver identity 3537:1004) are noted in the commit history.
+> Historical validation record of the upstream G7 Bridge (1.3.0-rc.2) that G7 InputBridge is based on. Hardware checks for G7 InputBridge itself (receiver identity 3537:1004) are noted in the commit history.
 
 # Validation and known limits
 

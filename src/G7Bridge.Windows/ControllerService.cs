@@ -46,8 +46,8 @@ internal sealed class ServiceSnapshot
 
 internal static class ServiceFiles
 {
-    internal const string Name="G7GyroLink";
-    internal static string DirectoryPath=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"G7GyroLink");
+    internal const string Name="G7InputBridge";
+    internal static string DirectoryPath=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"G7InputBridge");
     internal static string StatusPath=>Path.Combine(DirectoryPath,"status.json");
     internal static string ConfigurationPath=>Path.Combine(DirectoryPath,"service.json");
     private static readonly object sync=new();
@@ -162,7 +162,7 @@ internal sealed class ControllerService : ServiceBase
                     if(!config.InputOnly) {
                         try {
                             PhysicalHideLease.CheckAvailable();
-                            if(!HIDMaestro.HMContext.IsUsbipBackendAvailable)throw new IOException("The virtual USB driver is missing. Complete G7 GyroLink setup.");
+                            if(!HIDMaestro.HMContext.IsUsbipBackendAvailable)throw new IOException("The virtual USB driver is missing. Complete G7 InputBridge setup.");
                         } catch(Exception ex) {ReleaseHiding();state.Phase=ex.Message;state.Attention="driver";ServiceFiles.Publish(state);await Task.Delay(2000,stop);continue;}
                     }
                     if(NexusRunning()) {

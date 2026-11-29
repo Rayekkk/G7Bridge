@@ -60,7 +60,7 @@ internal static class Program
             TrayIcons.RenderSheet(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[1]))!,Path.GetFileNameWithoutExtension(args[1])+"-tray.png"));
             return 0;
         }
-        using var mutex=new Mutex(true,"Local\\G7GyroLink",out bool owner);
+        using var mutex=new Mutex(true,"Local\\G7InputBridge",out bool owner);
         if (!owner)
         {
             // A sign-in start never brings an already running window forward.
@@ -68,7 +68,7 @@ internal static class Program
             try { using var show=EventWaitHandle.OpenExisting(MainWindow.ShowSignal); show.Set(); return 0; }
             catch (WaitHandleCannotBeOpenedException)
             {
-                MessageBox.Show(UiLanguage.Text("G7 GyroLink is already in the system tray.","G7 GyroLink staat al in het systeemvak."),"G7 GyroLink");
+                MessageBox.Show(UiLanguage.Text("G7 InputBridge is already in the system tray.","G7 InputBridge staat al in het systeemvak."),"G7 InputBridge");
                 return 1;
             }
         }

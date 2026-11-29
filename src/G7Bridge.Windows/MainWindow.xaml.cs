@@ -15,16 +15,16 @@ namespace G7Bridge.Windows;
 
 // Status window. Owns the tray icon and drives the service; the service owns the
 // controller session and the HidHide rule, so this window only starts/stops it.
+// Settings, diagnostics and updates live in SettingsWindow.
 public partial class MainWindow : Window
 {
-    internal const string ShowSignal="Local\\G7GyroLink.Show";
+    internal const string ShowSignal="Local\\G7InputBridge.Show";
     private readonly EventWaitHandle? showSignal;
     private RegisteredWaitHandle? showWait;
-    private readonly Forms.NotifyIcon tray=new(){Text="G7 GyroLink"};
+    private readonly Forms.NotifyIcon tray=new(){Text="G7 InputBridge"};
     private readonly Forms.ToolStripMenuItem autostartItem=new(L.Text("Start with Windows","Starten met Windows")){CheckOnClick=true};
     private readonly Forms.ToolStripMenuItem pauseItem=new(L.Text("Pause (use controller directly)","Pauzeren (controller direct gebruiken)"));
-    private static readonly int[] VibrationLevels=[0,25,50,75,100];
-    private bool syncingVibration,steamRunning=true;
+    private bool steamRunning=true;
     private long nextSteamCheck;
     private readonly DispatcherTimer statusTimer=new(){Interval=TimeSpan.FromMilliseconds(350)};
     private readonly DispatcherTimer inputTimer=new(){Interval=TimeSpan.FromMilliseconds(33)};
@@ -37,26 +37,20 @@ public partial class MainWindow : Window
     private TrayView? trayView;
     private string pendingAttention="",notifiedAttention="";
     private long attentionSince;
+    private SettingsWindow? settings;
+    internal ReleaseInfo? AvailableUpdate {get;private set;}
 
     internal MainWindow(bool startAutomatically=true,bool trayOnly=false)
     {
         InitializeComponent();
         previewMode=!startAutomatically;
+        AppIcon.Source=new BitmapImage(new Uri("pack://application:,,,/AppIcon.png"));
+        Subtitle.Text=L.Text("GameSir G7 Pro → Steam Input","GameSir G7 Pro → Steam Input");
+        SettingsLabel.Text=L.Text("Settings","Instellingen");
         Power.Content=L.Text("Turn on","Aanzetten");
-        Rumble.Content=L.Text("Test rumble (0.4 s)","Triltest (0,4 s)");
-        Save.Content=L.Text("Save diagnostics","Diagnose opslaan");
-        AutostartBox.Content=L.Text("Start with Windows","Starten met Windows");
-        RumbleResult.Text=L.Text("The test briefly vibrates both main motors.","De test laat beide hoofdmotoren kort trillen.");
-        Hint.Text=L.Text("Minimize to keep playing. Closing the window stops the bridge. Configure game actions in Steam Input. Hold View + Menu for 2 s to pause the bridge and use the controller directly, e.g. in games outside Steam.","Minimaliseren laat de bridge aan. Sluiten stopt de bridge. Spelacties stel je in via Steam Input. Houd View + Menu 2 s ingedrukt om de bridge te pauzeren en de controller direct te gebruiken, bijvoorbeeld in games buiten Steam.");
         Pause.Content=L.Text("Pause","Pauzeren");
-        VibrationLabel.Text=L.Text("Vibration","Trillen");
-        foreach(int level in VibrationLevels)Vibration.Items.Add(level==0?L.Text("Off","Uit"):$"{level}%");
-        Vibration.SelectedIndex=VibrationLevels.Length-1;
-        About.Inlines.Add(new System.Windows.Documents.Run($"G7 GyroLink {Version} · Rayekkk · "));
-        var link=new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run("GitHub")){NavigateUri=new Uri(RepositoryUrl)};
-        link.RequestNavigate+=(_,e)=>{try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri.AbsoluteUri){UseShellExecute=true});}catch(Win32Exception){ }e.Handled=true;};
-        About.Inlines.Add(link);
-        About.Inlines.Add(new System.Windows.Documents.Run(" · "+L.Text("based on G7 Bridge by link007113 (MIT)","gebaseerd op G7 Bridge van link007113 (MIT)")));
+        UpdateShow.Content=L.Text("Details","Details");
+        Hint.Text=L.Text("Minimize to keep playing; closing the window stops the bridge. Set up each game in Steam Input. Hold View + Menu for 2 s to pause the bridge and use the controller directly, e.g. in games outside Steam.","Minimaliseren laat de bridge aan; sluiten stopt de bridge. Stel elke game in via Steam Input. Houd View + Menu 2 s ingedrukt om de bridge te pauzeren en de controller direct te gebruiken, bijvoorbeeld in games buiten Steam.");
         Readback.Text=L.Text("Waiting for virtual controller input","Wachten op invoer van de virtuele controller");
         Diagram.Labels=(L.Text("Independent extra buttons","Onafhankelijke extra knoppen"),L.Text("Gyro · angular speed (°/s)","Gyro · draaisnelheid (°/s)"));
         if(previewMode)return;
@@ -65,7 +59,8 @@ public partial class MainWindow : Window
         showSignal=new(false,EventResetMode.AutoReset,ShowSignal);
         tray.Icon=TrayIcons.Create(new(TrayKind.Waiting,null,false));tray.Visible=true;
         var menu=new Forms.ContextMenuStrip();
-        menu.Items.Add(L.Text("Open G7 GyroLink","G7 GyroLink openen"),null,(_,_)=>ShowWindow());
+        menu.Items.Add(L.Text("Open G7 InputBridge","G7 InputBridge openen"),null,(_,_)=>ShowWindow());
+        menu.Items.Add(L.Text("Settings","Instellingen"),null,(_,_)=>{ShowWindow();OpenSettings();});
         menu.Items.Add(L.Text("Turn off","Uitschakelen"),null,async(_,_)=>await Toggle(false));
         pauseItem.Click+=async(_,_)=>await TogglePause();
         menu.Items.Add(pauseItem);
@@ -78,16 +73,11 @@ public partial class MainWindow : Window
             pauseItem.Enabled=serviceRunning && Current && !busy;
         };
         tray.ContextMenuStrip=menu;tray.DoubleClick+=(_,_)=>ShowWindow();
-        AutostartBox.Click+=(_,_)=>SetAutostart(AutostartBox.IsChecked==true);
-        autostartItem.CheckedChanged+=(_,_)=>SetAutostart(autostartItem.Checked);
+        autostartItem.CheckedChanged+=(_,_)=>{if(!syncingAutostart){TrySetAutostart(autostartItem.Checked,this);SyncAutostart();}};
         Power.Click+=async(_,_)=>await Toggle(GetState()!=ServiceControllerStatus.Running);
-        Rumble.Click+=async(_,_)=>await TestRumble();
         Pause.Click+=async(_,_)=>await TogglePause();
-        Vibration.SelectionChanged+=async(_,_)=>{
-            if(syncingVibration || Vibration.SelectedIndex<0)return;
-            await SendCommand(ServiceCommands.RumbleCommand(VibrationLevels[Vibration.SelectedIndex]));
-        };
-        Save.Click+=(_,_)=>Export();
+        SettingsButton.Click+=(_,_)=>OpenSettings();
+        UpdateShow.Click+=(_,_)=>OpenSettings();
         StateChanged+=(_,_)=>{if(WindowState==WindowState.Minimized)Hide();};
         IsVisibleChanged+=(_,_)=>{inputTimer.IsEnabled=IsVisible;UpdateReadback();};
         Closing+=OnClosing;
@@ -101,6 +91,7 @@ public partial class MainWindow : Window
         // A sign-in start stays in the tray and never asks for elevation by itself.
         if(trayOnly)Dispatcher.BeginInvoke(async()=>await Toggle(true,allowSetup:false));
         else {Show();Dispatcher.BeginInvoke(async()=>await Toggle(true));}
+        Dispatcher.BeginInvoke(async()=>await CheckForUpdateAtStart());
     }
 
     // null = not installed. Access denied (installed by another user) is reported separately,
@@ -112,9 +103,15 @@ public partial class MainWindow : Window
         try{using var svc=new ServiceController(ServiceFiles.Name);return svc.Status;}
         catch(InvalidOperationException ex){accessDenied=ex.InnerException is Win32Exception{NativeErrorCode:5};return null;}
     }
-    private static string AccessDeniedText=>L.Text("This Windows account may not control the G7 GyroLink service. Run the G7 GyroLink installer once to allow all local users.","Dit Windows-account mag de G7 GyroLink-dienst niet bedienen. Voer de G7 GyroLink-installer eenmaal uit om alle lokale gebruikers toegang te geven.");
+    private static string AccessDeniedText=>L.Text("This Windows account may not control the G7 InputBridge service. Run the G7 InputBridge installer once to allow all local users.","Dit Windows-account mag de G7 InputBridge-dienst niet bedienen. Voer de G7 InputBridge-installer eenmaal uit om alle lokale gebruikers toegang te geven.");
     private bool Current=>last is not null && (DateTimeOffset.Now-last.Updated).TotalSeconds is >=0 and <3;
     private bool Ready=>serviceRunning && Current && last!.VirtualController && last.TelemetryFresh && last.OutputReports>3;
+
+    // For SettingsWindow.
+    internal bool ServiceLive=>serviceRunning && Current && !busy;
+    internal int? RumblePercent=>ServiceLive?last!.RumblePercent:null;
+    internal bool CanTestRumble=>!previewMode && !busy && !rumbleBusy && Ready && controller?.Observation.CanRumble==true;
+    internal Task SetVibrationAsync(int percent)=>SendCommand(ServiceCommands.RumbleCommand(percent));
 
     private enum Tone {Neutral,Good,Caution,Critical}
     private void ShowStatus(string phase,string details,Tone tone)
@@ -130,18 +127,18 @@ public partial class MainWindow : Window
     {
         if(previewMode || busy || closing)return;
         busy=true;Power.IsEnabled=false;lastProblem=null;
-        if(!start){controller?.SetEnabled(false);Rumble.IsEnabled=false;}
+        if(!start)controller?.SetEnabled(false);
         try {
             if(GetState() is null && accessDenied)throw new UnauthorizedAccessException(AccessDeniedText);
             if(GetState() is null && !allowSetup)
-                throw new IOException(L.Text("G7 GyroLink setup is not finished. Open G7 GyroLink to complete it.","De installatie van G7 GyroLink is niet af. Open G7 GyroLink om die te voltooien."));
+                throw new IOException(L.Text("G7 InputBridge setup is not finished. Open G7 InputBridge to complete it.","De installatie van G7 InputBridge is niet af. Open G7 InputBridge om die te voltooien."));
             if(GetState() is null) {
                 ShowStatus(L.Text("One-time setup","Eenmalige installatie"),L.Text("Windows will ask for permission to install the controller service and required drivers.","Windows vraagt eenmalig toestemming voor de controllerdienst en de benodigde drivers."),Tone.Caution);
                 string sid=System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
                 using var setup=Program.StartElevated("--install-service "+sid)??throw new IOException(L.Text("Setup could not start.","Installatie kon niet starten."));
                 await setup.WaitForExitAsync();
-                if(setup.ExitCode==3010)throw new IOException(L.Text("Restart Windows to finish driver installation, then open G7 GyroLink.","Herstart Windows om de driverinstallatie te voltooien en open daarna G7 GyroLink."));
-                if(setup.ExitCode!=0)throw new IOException(L.Text("Setup did not finish. See setup-error.txt in %ProgramData%\\G7GyroLink.","Installatie niet voltooid. Zie setup-error.txt in %ProgramData%\\G7GyroLink."));
+                if(setup.ExitCode==3010)throw new IOException(L.Text("Restart Windows to finish driver installation, then open G7 InputBridge.","Herstart Windows om de driverinstallatie te voltooien en open daarna G7 InputBridge."));
+                if(setup.ExitCode!=0)throw new IOException(L.Text("Setup did not finish. See setup-error.txt in %ProgramData%\\G7InputBridge.","Installatie niet voltooid. Zie setup-error.txt in %ProgramData%\\G7InputBridge."));
             }
             await Task.Run(()=>{
                 using var svc=new ServiceController(ServiceFiles.Name);
@@ -161,8 +158,8 @@ public partial class MainWindow : Window
         if(closing || previewMode)return;
         try {
             var state=GetState();serviceRunning=state==ServiceControllerStatus.Running;
-            if(!serviceRunning){Pause.IsEnabled=Vibration.IsEnabled=false;}
             Power.Content=serviceRunning?L.Text("Turn off","Uitzetten"):state is null && !accessDenied?L.Text("Install","Installeren"):L.Text("Turn on","Aanzetten");
+            if(!serviceRunning)Pause.IsEnabled=false;
             if(lastProblem is not null && !serviceRunning){Attention(lastProblem);return;}
             if(state is null && accessDenied){last=null;Attention(AccessDeniedText);return;}
             if(state is null){last=null;if(!busy)ShowStatus(L.Text("Not installed yet","Nog niet geïnstalleerd"),L.Text("Install the bridge once. After that, just open it.","Installeer de bridge één keer. Daarna hoef je hem alleen te openen."),Tone.Neutral);return;}
@@ -177,7 +174,8 @@ public partial class MainWindow : Window
             if(last is null)return;
             // An earlier start/stop error is history once the bridge is ready again.
             if(lastProblem is not null){if(Ready)lastProblem=null;else{Attention(lastProblem);return;}}
-            SyncServiceControls();
+            Pause.IsEnabled=ServiceLive;
+            Pause.Content=last.Paused?L.Text("Resume","Hervatten"):L.Text("Pause","Pauzeren");
             if(Environment.TickCount64>=nextSteamCheck){nextSteamCheck=Environment.TickCount64+2000;steamRunning=SteamRunning();}
             if(last.Paused && Current)ShowStatus(L.Text("Paused","Gepauzeerd"),L.Text("The controller works directly in games, without Steam Input. Resume here, from the tray menu, or hold View + Menu for 2 s.","De controller werkt direct in games, zonder Steam Input. Hervat hier, via het systeemvakmenu of houd View + Menu 2 s ingedrukt."),Tone.Neutral);
             else if(Ready && !steamRunning)ShowStatus(L.Text("Ready — start Steam","Klaar — start Steam"),L.Text("Steam is not running. The virtual controller works through Steam Input, so start Steam to play.","Steam draait niet. De virtuele controller werkt via Steam Input, dus start Steam om te spelen."),Tone.Caution);
@@ -194,7 +192,7 @@ public partial class MainWindow : Window
             });
             if(autoHide && Ready){autoHide=false;Hide();}
         } catch(IOException) { } catch(UnauthorizedAccessException) { } catch(JsonException) { }
-        finally {UpdateTray();UpdateReadback();}
+        finally {UpdateTray();UpdateReadback();settings?.Refresh();}
     }
 
     private void UpdateTray()
@@ -216,7 +214,7 @@ public partial class MainWindow : Window
         if(Ready)notifiedAttention="";
         else if(attention.Length!=0 && attention!=notifiedAttention && !IsVisible && Environment.TickCount64-attentionSince>=5000) {
             notifiedAttention=attention;
-            Notify(L.Text("G7 GyroLink needs attention","G7 GyroLink heeft aandacht nodig"),Details.Text,Forms.ToolTipIcon.Warning);
+            Notify(L.Text("G7 InputBridge needs attention","G7 InputBridge heeft aandacht nodig"),Details.Text,Forms.ToolTipIcon.Warning);
         }
     }
     private void Notify(string title,string text,Forms.ToolTipIcon icon)
@@ -227,22 +225,16 @@ public partial class MainWindow : Window
     {
         if(previewMode)return;
         syncingAutostart=true;
-        try {
-            bool enabled=Autostart.Enabled;
-            AutostartBox.IsChecked=autostartItem.Checked=enabled;
-            AutostartBox.IsEnabled=autostartItem.Enabled=Autostart.Available;
-        } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) {
-            AutostartBox.IsEnabled=autostartItem.Enabled=false;
-        } finally {syncingAutostart=false;}
+        try {autostartItem.Checked=Autostart.Enabled;autostartItem.Enabled=Autostart.Available;}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) {autostartItem.Enabled=false;}
+        finally {syncingAutostart=false;}
     }
-    private void SetAutostart(bool enabled)
+    internal static void TrySetAutostart(bool enabled,Window owner)
     {
-        if(syncingAutostart || previewMode)return;
         try {Autostart.Set(enabled);}
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException) {
-            System.Windows.MessageBox.Show(this,L.Text("Start with Windows could not be changed: ","Starten met Windows kon niet worden gewijzigd: ")+ex.Message,"G7 GyroLink");
+            System.Windows.MessageBox.Show(owner,L.Text("Start with Windows could not be changed: ","Starten met Windows kon niet worden gewijzigd: ")+ex.Message,"G7 InputBridge");
         }
-        SyncAutostart();
     }
 
     private void UpdateReadback()
@@ -250,7 +242,6 @@ public partial class MainWindow : Window
         if(previewMode || closing || controller is null)return;
         controller.SetEnabled(IsVisible && serviceRunning && Current && last!.VirtualController && !busy);
         var observed=controller.Observation;Diagram.Frame=observed.Input;
-        Rumble.IsEnabled=!busy && !rumbleBusy && Ready && observed.CanRumble;
         Readback.Text=observed.Input.Fresh?L.Text("Virtual Steam Controller · Windows input","Virtuele Steam Controller · Windows-invoer"):
             observed.Error is null?L.Text("Waiting for virtual controller input","Wachten op invoer van de virtuele controller"):
             L.Text("Virtual input unavailable — save diagnostics for details","Virtuele invoer niet beschikbaar — sla de diagnose op voor details");
@@ -259,39 +250,23 @@ public partial class MainWindow : Window
         BatteryText.Text=Current && last?.Battery is byte percent?(last.Charging?string.Format(L.Text("{0}% · charging","{0}% · opladen"),percent):$"{percent}%"):"—";
     }
 
-    private async Task TestRumble()
+    internal async Task<string> TestRumbleAsync()
     {
-        if(previewMode || rumbleBusy || controller is null || !Ready || !controller.Observation.CanRumble)return;
-        rumbleBusy=true;Rumble.IsEnabled=false;
-        RumbleResult.Text=L.Text("Testing both main motors…","Beide hoofdmotoren testen…");
+        if(!CanTestRumble)return L.Text("Wait for live input from the virtual controller.","Wacht op live invoer van de virtuele controller.");
+        rumbleBusy=true;
         try {
-            await controller.TestRumbleAsync();
-            if(!closing)RumbleResult.Text=L.Text("Rumble test sent. The pulse has finished.","Triltest verzonden. De puls is afgelopen.");
-        } catch(OperationCanceledException){if(!closing)RumbleResult.Text=L.Text("Rumble test stopped.","Triltest gestopt.");}
-        catch(Exception ex){if(!closing)RumbleResult.Text=L.Text("Rumble test failed: ","Triltest mislukt: ")+ex.Message;}
-        finally{rumbleBusy=false;if(!closing)UpdateReadback();}
+            await controller!.TestRumbleAsync();
+            return L.Text("Rumble test sent. The pulse has finished.","Triltest verzonden. De puls is afgelopen.");
+        } catch(OperationCanceledException){return L.Text("Rumble test stopped.","Triltest gestopt.");}
+        catch(Exception ex){return L.Text("Rumble test failed: ","Triltest mislukt: ")+ex.Message;}
+        finally{rumbleBusy=false;}
     }
-
-    private static string Version=>(System.Reflection.Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute),false)
-        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion??"").Split('+')[0];
-    private const string RepositoryUrl="https://github.com/Rayekkk/G7Bridge";
 
     private static bool SteamRunning()
     {
         var found=System.Diagnostics.Process.GetProcessesByName("steam");
         foreach(var p in found)p.Dispose();
         return found.Length!=0;
-    }
-    // Pause button, tray item and vibration list follow the service's published state.
-    private void SyncServiceControls()
-    {
-        bool live=serviceRunning && Current && !busy;
-        Pause.IsEnabled=live;Vibration.IsEnabled=live;
-        Pause.Content=last?.Paused==true?L.Text("Resume","Hervatten"):L.Text("Pause","Pauzeren");
-        if(last is null || Vibration.IsDropDownOpen)return;
-        int index=Array.IndexOf(VibrationLevels,VibrationLevels.MinBy(level=>Math.Abs(level-last.RumblePercent)));
-        if(Vibration.SelectedIndex==index)return;
-        syncingVibration=true;Vibration.SelectedIndex=index;syncingVibration=false;
     }
     private async Task TogglePause()
     {
@@ -304,21 +279,52 @@ public partial class MainWindow : Window
         if(previewMode || closing)return;
         try {await Task.Run(()=>{using var svc=new ServiceController(ServiceFiles.Name);svc.ExecuteCommand(command);});}
         catch(Exception ex) when(ex is InvalidOperationException or Win32Exception) {
-            lastProblem=L.Text("The bridge did not accept the command. Reinstall G7 GyroLink if this persists: ","De bridge accepteerde de opdracht niet. Installeer G7 GyroLink opnieuw als dit blijft gebeuren: ")+ex.Message;
+            lastProblem=L.Text("The bridge did not accept the command. Reinstall G7 InputBridge if this persists: ","De bridge accepteerde de opdracht niet. Installeer G7 InputBridge opnieuw als dit blijft gebeuren: ")+ex.Message;
             Attention(lastProblem);
         }
         RefreshStatus();
     }
 
     private void ShowWindow(){if(closing)return;autoHide=false;Show();WindowState=WindowState.Normal;Activate();Diagram.Focus();}
-
-    private void Export()
+    private void OpenSettings()
     {
-        var save=new Microsoft.Win32.SaveFileDialog{FileName=L.Text("G7GyroLink-diagnostics.json","G7GyroLink-diagnose.json"),Filter=L.Text("Diagnostics|*.json","Diagnose|*.json")};
-        if(save.ShowDialog(this)!=true)return;
+        if(closing)return;
+        if(settings is null){settings=new SettingsWindow(this){Owner=this};settings.Closed+=(_,_)=>settings=null;settings.Show();}
+        else settings.Activate();
+    }
+
+    // Startup check, at most once a day and only if the user keeps it enabled.
+    private async Task CheckForUpdateAtStart()
+    {
+        var preferences=UpdatePreferences.Load();
+        if(!preferences.CheckAtStart || DateTimeOffset.Now-preferences.LastCheck<TimeSpan.FromHours(20))return;
+        try {
+            using var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var release=await Updater.LatestAsync(cancel.Token);
+            preferences.LastCheck=DateTimeOffset.Now;preferences.Save();
+            if(release is not null && UpdateCheck.IsNewer(Updater.Current,release.Version))ShowUpdate(release);
+        } catch(Exception ex) when(ex is System.Net.Http.HttpRequestException or OperationCanceledException or JsonException) { /* offline: try next start */ }
+    }
+    internal void ShowUpdate(ReleaseInfo release)
+    {
+        AvailableUpdate=release;
+        UpdateText.Text=string.Format(L.Text("G7 InputBridge {0} is available.","G7 InputBridge {0} is beschikbaar."),release.Version.ToString(3));
+        UpdateBar.Visibility=Visibility.Visible;
+    }
+    // The installer refuses to run while this app holds its mutex, so start it and exit.
+    internal void InstallAndExit(string installer)
+    {
+        Updater.StartInstaller(installer);
+        Close();
+    }
+
+    internal void Export(Window owner)
+    {
+        var save=new Microsoft.Win32.SaveFileDialog{FileName=L.Text("G7InputBridge-diagnostics.json","G7InputBridge-diagnose.json"),Filter=L.Text("Diagnostics|*.json","Diagnose|*.json")};
+        if(save.ShowDialog(owner)!=true)return;
         try {File.WriteAllText(save.FileName,JsonSerializer.Serialize(new{Service=last,VirtualController=controller?.Observation},new JsonSerializerOptions{WriteIndented=true}));}
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
-            System.Windows.MessageBox.Show(this,L.Text("Diagnostics could not be saved: ","De diagnose kon niet worden opgeslagen: ")+ex.Message,"G7 GyroLink");
+            System.Windows.MessageBox.Show(owner,L.Text("Diagnostics could not be saved: ","De diagnose kon niet worden opgeslagen: ")+ex.Message,"G7 InputBridge");
         }
     }
 
@@ -335,7 +341,7 @@ public partial class MainWindow : Window
         if(previewMode || closeConfirmed)return;
         e.Cancel=true;
         if(closing)return; // a second close request waits for the first one
-        closing=true;statusTimer.Stop();inputTimer.Stop();IsEnabled=false;
+        closing=true;statusTimer.Stop();inputTimer.Stop();IsEnabled=false;settings?.Close();
         try {
             // Stop the service first: it owns the hiding rule, so this must not be skipped.
             await Task.Run(()=>{
@@ -344,7 +350,7 @@ public partial class MainWindow : Window
                 if(state!=ServiceControllerStatus.StopPending)svc.Stop(stopDependentServices:false);
                 svc.WaitForStatus(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(20));
             });
-        } catch(Exception ex){System.Windows.MessageBox.Show(this,L.Text("The service could not be stopped cleanly: ","De dienst kon niet netjes worden gestopt: ")+ex.Message,"G7 GyroLink");}
+        } catch(Exception ex){System.Windows.MessageBox.Show(this,L.Text("The service could not be stopped cleanly: ","De dienst kon niet netjes worden gestopt: ")+ex.Message,"G7 InputBridge");}
         try {if(controller is not null)await controller.StopAsync();} catch(Exception) { /* read-back monitor only */ }
         finally{
             tray.Visible=false;tray.Icon?.Dispose();tray.Dispose();
@@ -353,18 +359,29 @@ public partial class MainWindow : Window
         }
     }
 
-    // --render-ui: sample frame for layout review, rendered without touching the controller or service.
+    // --render-ui: sample frames for layout review, rendered without touching the controller or service.
     internal void RenderPreview(string path)
     {
         ShowStatus(L.Text("Ready to play","Klaar om te spelen"),L.Text("Extra buttons and gyro can be assigned in Steam Input.","Extra knoppen en gyro kun je in Steam Input toewijzen."),Tone.Good);
         Readback.Text=L.Text("Virtual Steam Controller · sample input","Virtuele Steam Controller · voorbeeldinvoer");
         Diagram.Frame=new(true,new(PadButtons.A|PadButtons.L4|PadButtons.R5|PadButtons.RB|PadButtons.R3,-16384,8192,12000,-14000,24000,8000),120,PadButtons.L4,new(1311,-819,410,0,16384,0));
         LastPress.Text=L.Text("Last press: L4","Laatste knop: L4");BatteryText.Text="75%";
-        Power.Content=L.Text("Turn off","Uitzetten");Rumble.IsEnabled=true;AutostartBox.IsChecked=true;Pause.IsEnabled=Vibration.IsEnabled=true;Vibration.SelectedIndex=3;
-        Page.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty,"SolidBackgroundFillColorBaseBrush");
-        var size=new System.Windows.Size(Width-16,Height-40); // approximate client area
-        Page.Measure(size);Page.Arrange(new Rect(size));Page.UpdateLayout();
-        var bitmap=new RenderTargetBitmap((int)size.Width,(int)size.Height,96,96,PixelFormats.Pbgra32);bitmap.Render(Page);
+        Power.Content=L.Text("Turn off","Uitzetten");Pause.IsEnabled=true;
+        ShowUpdate(new(new(1,1,0),"v1.1.0","G7InputBridge-1.1.0-Setup-x64.exe",UpdateCheck.ReleasesPage,null,UpdateCheck.ReleasesPage,""));
+        RenderElement(Page,Width-16,Height-40,path);
+        // Shown off screen so the window gets its theme resources before rendering.
+        var preview=new SettingsWindow(this,preview:true){WindowStartupLocation=WindowStartupLocation.Manual,Left=-20000,Top=-20000,ShowActivated=false};
+        preview.Show();
+        RenderElement(preview.Page,preview.Width-16,preview.Height-40,Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!,Path.GetFileNameWithoutExtension(path)+"-settings.png"));
+        preview.Close();
+    }
+    internal static void RenderElement(FrameworkElement element,double width,double height,string path)
+    {
+        if(element is System.Windows.Controls.Control control)control.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty,"SolidBackgroundFillColorBaseBrush");
+        else if(element is System.Windows.Controls.Border border)border.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty,"SolidBackgroundFillColorBaseBrush");
+        var size=new System.Windows.Size(width,height); // approximate client area
+        element.Measure(size);element.Arrange(new Rect(size));element.UpdateLayout();
+        var bitmap=new RenderTargetBitmap((int)size.Width,(int)size.Height,96,96,PixelFormats.Pbgra32);bitmap.Render(element);
         var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var stream=File.Create(path);encoder.Save(stream);
     }

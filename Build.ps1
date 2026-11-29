@@ -22,7 +22,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Publiceren mislukt.' }
     Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md'),(Join-Path $projectRoot 'DEPENDENCIES.md'),(Join-Path $projectRoot 'LICENSE'),(Join-Path $projectRoot 'NOTICE.md') -Destination $outputDirectory
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs') -Destination $outputDirectory -Recurse -Force
-    foreach ($directory in @('drivers','licenses','sources')) {
+    foreach ($directory in @('drivers','licenses')) {
         Copy-Item -LiteralPath (Join-Path $projectRoot ('vendor\' + $directory)) -Destination $outputDirectory -Recurse -Force
     }
     $manifest=@(Get-ChildItem -LiteralPath $outputDirectory -File -Recurse | Where-Object {$_.Name -ne 'package-files.json'} | ForEach-Object {$_.FullName.Substring($outputDirectory.Length+1)})

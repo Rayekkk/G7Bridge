@@ -8,9 +8,9 @@
     <UseWPF>true</UseWPF>
     <!-- Fluent ThemeMode and WinForms color mode are marked experimental in .NET 9/10. -->
     <NoWarn>$(NoWarn);WPF0001;WFO5001</NoWarn>
-    <AssemblyName>G7GyroLink</AssemblyName>
-    <ApplicationIcon>../../assets/G7GyroLink.ico</ApplicationIcon>
-    <Product>G7 GyroLink</Product>
+    <AssemblyName>G7InputBridge</AssemblyName>
+    <ApplicationIcon>../../assets/G7InputBridge.ico</ApplicationIcon>
+    <Product>G7 InputBridge</Product>
     <Company>Rayekkk</Company>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -23,12 +23,10 @@
     <Using Include="System.IO" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Historical research windows remain in source, outside the public app. -->
-    <Compile Remove="MainForm.cs;ControllerProbeForm.cs" />
+    <Resource Include="../../assets/G7InputBridge-256.png" Link="AppIcon.png" />
     <EmbeddedResource Include="../../vendor/profiles/steam-controller-2.json" LogicalName="G7Bridge.SteamProfile.json" />
     <ProjectReference Include="../G7Bridge.Core/G7Bridge.Core.csproj" />
     <Reference Include="HIDMaestro.Core"><HintPath>../../vendor/HIDMaestro.Core.dll</HintPath></Reference>
-    <None Include="../../vendor/libusb-1.0.dll" Link="libusb-1.0.dll" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../vendor/G7Bridge.Native.dll" Link="G7Bridge.Native.dll" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../vendor/GameInputRedist.dll" Link="GameInputRedist.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

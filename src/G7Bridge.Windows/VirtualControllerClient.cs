@@ -131,7 +131,7 @@ internal sealed class VirtualControllerClient
                 if(!path.Contains("vid_28de&pid_1302",StringComparison.OrdinalIgnoreCase))continue;
                 using var meta=CreateFileW(path,0,3,IntPtr.Zero,3,0,IntPtr.Zero);
                 if(meta.IsInvalid || !Inspect(meta,out int output))continue;
-                if(selected is not null)throw new IOException(L.Text("More than one G7 GyroLink virtual controller was found.","Er is meer dan één virtuele G7 GyroLink-controller gevonden."));
+                if(selected is not null)throw new IOException(L.Text("More than one G7 InputBridge virtual controller was found.","Er is meer dan één virtuele G7 InputBridge-controller gevonden."));
                 selected=new(path,output);
             }
             return selected;

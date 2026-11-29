@@ -1,4 +1,4 @@
-# Builds the G7 GyroLink application icon from assets/icon/icon.html (variant A "Grafit":
+# Builds the G7 InputBridge application icon from assets/icon/icon.html (variant A "Grafit":
 # graphite tile with the G7 Pro controller drawing in assets/icon/controller.svg).
 # 1. A Chromium engine renders the page headless to a 1024 px PNG
 #    with a transparent background, using a throwaway profile.
@@ -21,7 +21,7 @@ if (-not $Browser) {
 }
 if (-not $Browser) { throw 'No Chromium browser found; pass -Browser with the path to chrome.exe or msedge.exe.' }
 
-$work = Join-Path ([IO.Path]::GetTempPath()) ('g7gyrolink-icon-' + [guid]::NewGuid())
+$work = Join-Path ([IO.Path]::GetTempPath()) ('g7inputbridge-icon-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $work | Out-Null
 try {
     $master = Join-Path $work 'icon-1024.png'
@@ -60,9 +60,9 @@ try {
             $offset += $images[$i].Length
         }
         foreach ($img in $images) { $wr.Write($img) }
-        $wr.Flush(); [IO.File]::WriteAllBytes((Join-Path $assets 'G7GyroLink.ico'), $ico.ToArray())
-        foreach ($s in 256, 32, 16) { $b = Resize $s; $b.Save((Join-Path $assets "G7GyroLink-$s.png"), [System.Drawing.Imaging.ImageFormat]::Png); $b.Dispose() }
+        $wr.Flush(); [IO.File]::WriteAllBytes((Join-Path $assets 'G7InputBridge.ico'), $ico.ToArray())
+        foreach ($s in 256, 32, 16) { $b = Resize $s; $b.Save((Join-Path $assets "G7InputBridge-$s.png"), [System.Drawing.Imaging.ImageFormat]::Png); $b.Dispose() }
     } finally { $source.Dispose() }
-    Copy-Item -LiteralPath $master -Destination (Join-Path $assets 'G7GyroLink-1024.png') -Force
+    Copy-Item -LiteralPath $master -Destination (Join-Path $assets 'G7InputBridge-1024.png') -Force
     Write-Output "Icon written to $assets using $Browser"
 } finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }

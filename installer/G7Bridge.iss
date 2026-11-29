@@ -4,15 +4,17 @@
 #ifndef PackageDir
   #define PackageDir "..\artifacts\package"
 #endif
-#define AppName "G7 GyroLink"
-#define AppExe "G7GyroLink.exe"
-#define AppMutexName "Local\G7GyroLink"
-; Identity of the earlier "G7 Bridge" builds this installer replaces.
-#define LegacyAppId "{EE3C8A87-8DA9-4A19-8382-716F559B6587}_is1"
-#define LegacyMutex "Local\Grimm.G7Bridge"
+#define AppName "G7 InputBridge"
+#define AppExe "G7InputBridge.exe"
+#define AppMutexName "Local\G7InputBridge"
+; Earlier identities this installer replaces: the upstream "G7 Bridge" and "G7 GyroLink".
+#define BridgeAppId "{EE3C8A87-8DA9-4A19-8382-716F559B6587}_is1"
+#define BridgeMutex "Local\Grimm.G7Bridge"
+#define GyroLinkAppId "{2A7E4F6F-CFB1-4497-AA34-E41BBD362FC1}_is1"
+#define GyroLinkMutex "Local\G7GyroLink"
 
 [Setup]
-AppId={{2A7E4F6F-CFB1-4497-AA34-E41BBD362FC1}
+AppId={{32C4B260-3664-4A79-B827-1E41DDFD5652}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=Rayekkk
@@ -30,8 +32,8 @@ ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0.26100
 PrivilegesRequired=admin
 OutputDir=..\artifacts\installer
-OutputBaseFilename=G7GyroLink-{#AppVersion}-Setup-x64
-SetupIconFile=..\assets\G7GyroLink.ico
+OutputBaseFilename=G7InputBridge-{#AppVersion}-Setup-x64
+SetupIconFile=..\assets\G7InputBridge.ico
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -79,12 +81,12 @@ dutch.FixedPath={#AppName} moet in de standaardmap onder Program Files worden ge
 english.CloseFirst=Exit {#AppName} from its system tray menu before continuing.
 polish.CloseFirst=Zamknij {#AppName} z menu w zasobniku systemowym, zanim przejdziesz dalej.
 dutch.CloseFirst=Sluit {#AppName} via het systeemvakmenu voordat je verdergaat.
-english.CloseLegacy=Exit the earlier G7 Bridge from its system tray menu first; it is removed and replaced by {#AppName}.
-polish.CloseLegacy=Najpierw zamknij wcześniejszy G7 Bridge z menu w zasobniku; zostanie usunięty i zastąpiony przez {#AppName}.
-dutch.CloseLegacy=Sluit eerst de eerdere G7 Bridge via het systeemvakmenu; die wordt verwijderd en vervangen door {#AppName}.
-english.LegacyFailed=The earlier G7 Bridge could not be removed (code %1). Uninstall it from Windows Settings, then run this installer again.
-polish.LegacyFailed=Nie udało się usunąć wcześniejszego G7 Bridge (kod %1). Odinstaluj go w Ustawieniach Windows i uruchom ten instalator ponownie.
-dutch.LegacyFailed=De eerdere G7 Bridge kon niet worden verwijderd (code %1). Verwijder die via Windows-instellingen en voer deze installer opnieuw uit.
+english.CloseLegacy=Exit the earlier %1 from its system tray menu first; it is removed and replaced by {#AppName}.
+polish.CloseLegacy=Najpierw zamknij wcześniejszy %1 z menu w zasobniku; zostanie usunięty i zastąpiony przez {#AppName}.
+dutch.CloseLegacy=Sluit eerst de eerdere %1 via het systeemvakmenu; die wordt verwijderd en vervangen door {#AppName}.
+english.LegacyFailed=The earlier %1 could not be removed (code %2). Uninstall it from Windows Settings, then run this installer again.
+polish.LegacyFailed=Nie udało się usunąć wcześniejszego programu %1 (kod %2). Odinstaluj go w Ustawieniach Windows i uruchom ten instalator ponownie.
+dutch.LegacyFailed=De eerdere %1 kon niet worden verwijderd (code %2). Verwijder die via Windows-instellingen en voer deze installer opnieuw uit.
 english.RemovalFailed=The controller service or its device-hiding rules could not be removed. Files have been kept. See %1.
 polish.RemovalFailed=Nie udało się usunąć usługi kontrolera albo jej reguł ukrywania urządzeń. Pliki zostały zachowane. Zobacz %1.
 dutch.RemovalFailed=De controllerdienst of de eigen verbergregels konden niet worden verwijderd. De bestanden zijn behouden. Zie %1.
@@ -109,7 +111,7 @@ var
 
 function ErrorLog: String;
 begin
-  Result := ExpandConstant('{commonappdata}\G7GyroLink\setup-error.txt');
+  Result := ExpandConstant('{commonappdata}\G7InputBridge\setup-error.txt');
 end;
 
 function CanLaunch: Boolean;
@@ -117,35 +119,35 @@ begin
   Result := not DriverRestartRequired;
 end;
 
-// The earlier G7 Bridge used another service, folder and hiding record. Its own
-// uninstaller stops that service and removes its HidHide rule before we install.
-function RemoveLegacy: String;
+// Earlier builds used another service, folder and hiding record. Their own uninstaller
+// stops that service and removes its HidHide rule before we install.
+function RemoveLegacy(Key, Mutex, RunValue: String): String;
 var
   Command: String;
   Code, I: Integer;
 begin
   Result := '';
-  if not RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#LegacyAppId}', 'UninstallString', Command) then Exit;
-  if CheckForMutexes('{#LegacyMutex}') then
+  if not RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + Key, 'UninstallString', Command) then Exit;
+  if CheckForMutexes(Mutex) then
   begin
-    Result := CustomMessage('CloseLegacy');
+    Result := FmtMessage(CustomMessage('CloseLegacy'), [RunValue]);
     Exit;
   end;
   if not Exec(RemoveQuotes(Command), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
   begin
-    Result := FmtMessage(CustomMessage('LegacyFailed'), [IntToStr(Code)]);
+    Result := FmtMessage(CustomMessage('LegacyFailed'), [RunValue, IntToStr(Code)]);
     Exit;
   end;
   // An Inno uninstaller relaunches itself from a temporary copy and returns at once;
   // wait until it has really finished (its uninstall key disappears).
   for I := 0 to 120 do
   begin
-    if not RegKeyExists(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#LegacyAppId}') then Break;
+    if not RegKeyExists(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + Key) then Break;
     Sleep(500);
   end;
-  if RegKeyExists(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#LegacyAppId}') then
-    Result := FmtMessage(CustomMessage('LegacyFailed'), ['timeout']);
-  RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'G7 Bridge');
+  if RegKeyExists(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + Key) then
+    Result := FmtMessage(CustomMessage('LegacyFailed'), [RunValue, 'timeout']);
+  RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', RunValue);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -165,7 +167,9 @@ begin
     Exit;
   end;
   if Prepared then Exit;
-  Result := RemoveLegacy;
+  Result := RemoveLegacy('{#BridgeAppId}', '{#BridgeMutex}', 'G7 Bridge');
+  if Result <> '' then Exit;
+  Result := RemoveLegacy('{#GyroLinkAppId}', '{#GyroLinkMutex}', 'G7 GyroLink');
   if Result <> '' then Exit;
   WizardForm.StatusLabel.Caption := CustomMessage('Preparing');
   // Run the new helper before overwriting an older installation. The same files

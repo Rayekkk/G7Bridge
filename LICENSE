@@ -1,10 +1,10 @@
 MIT License
 
-This license applies to G7 GyroLink's own code. Bundled third-party components
+This license applies to G7 InputBridge's own code. Bundled third-party components
 retain their separate terms; see NOTICE.md and DEPENDENCIES.md.
 
-Copyright (c) 2026 Rayekkk (G7 GyroLink)
-Copyright (c) 2026 link007113 (G7 Bridge, on which G7 GyroLink is based)
+Copyright (c) 2026 Rayekkk (G7 InputBridge)
+Copyright (c) 2026 link007113 (G7 Bridge, on which G7 InputBridge is based)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
