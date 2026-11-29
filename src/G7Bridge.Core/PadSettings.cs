@@ -18,6 +18,9 @@ public sealed record PadInfo
     public int DockLight { get; init; } = -1;
     public int DockAuto { get; init; } = -1;
     public int SleepMinutes { get; init; } = -1;
+    // Standard buttons that no remap in the controller touches (PadButtonTables).
+    public bool ButtonsChecked { get; init; }
+    public PadButtons FastButtons { get; init; }
 }
 
 public static class PadProtocol
@@ -84,6 +87,48 @@ public static class PadProtocol
         DockAuto = d[0] <= 1 ? d[0] : -1, SleepMinutes = d[1] != 0 ? d[1] : -1, DockLight = d[2] == 0 ? 100 : d[3] <= 100 ? d[3] : -1 };
 }
 
+// Which standard buttons the Windows reading reports unchanged: those no remap in the active
+// profile or the shared Shift layer (bank 5) touches. Layout from g7ctl PROTOCOL.md "Buttons".
+public static class PadButtonTables
+{
+    public const ushort First = 0x42, LtKeycode = 0xD4, RtKeycode = 0xF0, StickModes = 0x155;
+    public const byte ShiftBank = 5;
+    public const int Length = RtKeycode - First + 1;
+    public static readonly (ushort Offset, byte Length)[] Reads = [(0x42, 0x37), (0x79, 0x37), (0xB0, 0x37), (0xF0, 1)];
+    // One 7-byte record per slot at 0x42 + 7n: 01 [keycode]; anything else is the factory function.
+    private static readonly PadButtons[] Slots = [PadButtons.Up, PadButtons.Down, PadButtons.Left, PadButtons.Right, PadButtons.LB, PadButtons.RB,
+        PadButtons.L3, PadButtons.R3, PadButtons.A, PadButtons.B, PadButtons.X, PadButtons.Y, PadButtons.Guide, PadButtons.View, PadButtons.Menu,
+        PadButtons.Share, PadButtons.L4, PadButtons.L5, PadButtons.R4, PadButtons.R5];
+    public static PadButtons? Native(byte code) => code switch {
+        1 => PadButtons.Up, 2 => PadButtons.Down, 3 => PadButtons.Left, 4 => PadButtons.Right, 5 => PadButtons.LB, 6 => PadButtons.RB,
+        7 => PadButtons.L3, 8 => PadButtons.R3, 9 => PadButtons.A, 0x0A => PadButtons.B, 0x0B => PadButtons.X, 0x0C => PadButtons.Y,
+        0x0D => PadButtons.Guide, 0x0E => PadButtons.View, 0x0F => PadButtons.Menu, 0x10 => PadButtons.Share, 0x11 => PadButtons.L4,
+        0x12 => PadButtons.R4, 0x1F => PadButtons.L5, 0x20 => PadButtons.R5, _ => null };
+    // A remapped slot and the button it now produces are both unreliable in the Windows reading.
+    public static PadButtons Remapped(ReadOnlySpan<byte> table)
+    {
+        PadButtons touched = 0;
+        for (int n = 0; n < Slots.Length; n++) {
+            var record = table.Slice(n * 7, 7);
+            if (record[0] != 1 || Native(record[1]) == Slots[n]) continue;
+            touched |= Slots[n] | (Native(record[1]) ?? 0);
+        }
+        foreach (var (at, own) in new[] { (LtKeycode, (byte)0x13), (RtKeycode, (byte)0x14) }) {
+            byte code = table[at - First];
+            if (code != 0 && code != own) touched |= Native(code) ?? 0;
+        }
+        return touched & ButtonRace.Standard;
+    }
+    public static PadButtons Fast(ReadOnlySpan<byte> profile, ReadOnlySpan<byte> shift, bool dpadSwapped, byte leftStickMode, byte rightStickMode)
+    {
+        // Stick output mode 3 sends directions or keys, which the table does not show.
+        if (leftStickMode == 3 || rightStickMode == 3) return 0;
+        var slow = Remapped(profile) | Remapped(shift);
+        if (dpadSwapped) slow |= PadButtons.Up | PadButtons.Down | PadButtons.Left | PadButtons.Right;
+        return ButtonRace.Standard & ~slow;
+    }
+}
+
 // Windows service user-defined control codes (128-255) for the settings above.
 public static class PadCommands
 {
@@ -108,12 +153,16 @@ public static class PadCommands
 public sealed class PadConfigurator
 {
     public const int AnswerTimeoutMilliseconds = 2000;
+    // A freshly entered session answers heartbeats before reads (pyg7 settle(): 24 heartbeats, 6 s).
+    public const int SettleMilliseconds = 6000, RetryMilliseconds = 10_000, AutomaticRetries = 2;
     private sealed record Step(Func<byte[]?> Build, Action<byte[]>? Answered);
     private readonly Queue<Step> steps = new();
     private Step? waiting;
     private byte[] sent = [];
     private long sentAt;
     private Func<string> finished = () => "";
+    private readonly byte[] profileTable = new byte[PadButtonTables.Length], shiftTable = new byte[PadButtonTables.Length];
+    private bool dpadSwapped;
     public PadInfo Info { get; private set; } = new();
     public Action<string>? Log;
     public bool Busy => waiting is not null || steps.Count != 0;
@@ -127,7 +176,11 @@ public sealed class PadConfigurator
         AskProfile();
         AskProfileBlock(null);
         AskDockBlock(null);
-        finished = () => $"Controller settings read: firmware {Info.Firmware}, profile {Info.Profile}.";
+        AskTable(() => Info.Profile, profileTable);
+        AskTable(() => PadButtonTables.ShiftBank, shiftTable);
+        Ask(() => Info.Profile is >= 1 and <= 4 ? PadProtocol.Read((byte)Info.Profile, PadButtonTables.StickModes, 0x21) : null,
+            d => Info = Info with { ButtonsChecked = true, FastButtons = PadButtonTables.Fast(profileTable, shiftTable, dpadSwapped, d[0], d[0x20]) });
+        finished = () => $"Controller settings read: firmware {Info.Firmware}, profile {Info.Profile}; buttons read directly from Windows: {Info.FastButtons}.";
     }
 
     // False while another operation runs; the caller asks again later.
@@ -157,7 +210,7 @@ public sealed class PadConfigurator
     public byte[]? Tick(long now)
     {
         if (waiting is not null) {
-            if (now - sentAt > AnswerTimeoutMilliseconds) Fail("The controller did not answer.");
+            if (now - sentAt > AnswerTimeoutMilliseconds) Fail($"The controller did not answer {Convert.ToHexString(sent)}.");
             return null;
         }
         if (steps.Count == 0) {
@@ -195,7 +248,12 @@ public sealed class PadConfigurator
     });
     private void AskProfileBlock(Action? then) => Ask(
         () => Info.Profile is >= 1 and <= 4 ? PadProtocol.Read((byte)Info.Profile, PadProtocol.ProfileBlock, 0x11) : null,
-        d => { Info = PadProtocol.WithProfileBlock(Info, d); then?.Invoke(); });
+        d => { Info = PadProtocol.WithProfileBlock(Info, d); dpadSwapped = d[0x0B] != 0 || d[0x0C] != 0; then?.Invoke(); });
+    private void AskTable(Func<int> bank, byte[] into)
+    {
+        foreach (var (offset, length) in PadButtonTables.Reads)
+            Ask(() => bank() is >= 1 and <= 5 ? PadProtocol.Read((byte)bank(), offset, length) : null, d => d.CopyTo(into, offset - PadButtonTables.First));
+    }
     private void AskDockBlock(Action? then) => Ask(
         () => PadProtocol.Read(PadProtocol.DockBank, PadProtocol.DockBlock, 4),
         d => { Info = PadProtocol.WithDockBlock(Info, d); then?.Invoke(); });

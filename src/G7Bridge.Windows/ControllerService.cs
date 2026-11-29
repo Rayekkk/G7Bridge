@@ -42,6 +42,7 @@ internal sealed class ServiceSnapshot
     public bool Paused {get;set;}
     public int RumblePercent {get;set;}=100;
     public PadInfo Pad {get;set;}=new();
+    public PadButtons FastButtons {get;set;}
     public string[] Log {get;set;}=[];
 }
 
@@ -163,7 +164,7 @@ internal sealed class ControllerService : ServiceBase
             PhysicalHideLease.Recover();
             while(!stop.IsCancellationRequested) {
                 state.Connected=state.TelemetryFresh=state.VirtualController=false;state.Battery=null;state.Charging=false;state.Attention="";
-                state.Paused=paused;state.RumblePercent=rumblePercent;state.Pad=new();
+                state.Paused=paused;state.RumblePercent=rumblePercent;state.Pad=new();state.FastButtons=0;
                 while(padCommands.TryDequeue(out _)){ } // no session: nothing to apply them to
                 try {
                     if(!config.InputOnly) {
@@ -232,7 +233,7 @@ internal sealed class ControllerService : ServiceBase
                                 state.TelemetryPackets=s.TelemetryPackets;state.VirtualController=s.SteamActive;
                                 state.OutputReports=session.OutputReports;state.OutputReport=session.LastOutputReport;
                                 state.Battery=s.Telemetry?.Battery;state.Charging=s.Telemetry?.Charging??false;state.FullResolutionAxes=s.Input.HasGamepad;
-                                state.Pad=s.Pad;state.FeedbackPackets=s.Haptics;state.RumbleUpdates=session.RumbleUpdates;
+                                state.Pad=s.Pad;state.FastButtons=session.FastButtons;state.FeedbackPackets=s.Haptics;state.RumbleUpdates=session.RumbleUpdates;
                                 state.SourceReport=s.Telemetry is null?"":Convert.ToHexString(s.Telemetry.Report);
                                 state.Buttons=s.Input.Pad.Buttons.ToString();
                                 var p=s.Input.Pad;state.Axes=$"L {p.LX},{p.LY} R {p.RX},{p.RY} T {p.LT},{p.RT}";

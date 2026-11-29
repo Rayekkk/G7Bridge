@@ -16,10 +16,31 @@ public sealed class InputState
     // False once the session knows the vendor stream will not come (heartbeat denied);
     // then telemetry silence is expected and must not neutralize the Windows pad.
     public bool ExpectTelemetry {get;set;}=true;
+    // Standard buttons the controller's own tables show as not remapped (PadButtonTables); these
+    // come from the Windows reading, about 5 ms sooner than telemetry. Empty until checked.
+    public PadButtons FastAllowed {get;set;}
+    // Buttons taken back to telemetry because Windows and the physical state disagreed.
+    public PadButtons Demoted {get;private set;}
+    public PadButtons Fast=>FastAllowed&~Demoted&ButtonRace.Standard;
+    // Windows leads telemetry by at most about 16 ms; a disagreement this old is a remap.
+    public const long FastCheckMilliseconds=50;
+    private PadButtons windowsButtons;
+    private readonly long[] windowsChangedAt=new long[32];
     public void Accept(ReadOnlySpan<byte> packet,long milliseconds)
     {
-        if(G7Protocol.TryTelemetry(packet,out var t)) { telemetry=t;telemetryTime=milliseconds; }
-        if(G7Protocol.TryGamepad(packet,out var p)) { gamepad=p;gamepadTime=milliseconds; }
+        if(G7Protocol.TryTelemetry(packet,out var t)) {
+            telemetry=t;telemetryTime=milliseconds;
+            if(gamepad is not null && milliseconds-gamepadTime<=150) {
+                var differing=(windowsButtons^t!.LowResolutionPad.Buttons)&Fast;
+                for(int bit=0;bit<32;bit++)
+                    if(((uint)differing&(1u<<bit))!=0 && milliseconds-windowsChangedAt[bit]>=FastCheckMilliseconds)Demoted|=(PadButtons)(1u<<bit);
+            }
+        }
+        if(G7Protocol.TryGamepad(packet,out var p)) {
+            var changed=(uint)(p.Buttons^windowsButtons);
+            for(int bit=0;bit<32;bit++)if((changed&(1u<<bit))!=0)windowsChangedAt[bit]=milliseconds;
+            windowsButtons=p.Buttons;gamepad=p;gamepadTime=milliseconds;
+        }
     }
     public InputSnapshot Snapshot(long milliseconds,BridgeSettings settings)
     {
@@ -39,7 +60,8 @@ public sealed class InputState
         };
         MotionState motion=default;
         if(motionFresh) {
-            var buttons=telemetry!.LowResolutionPad.Buttons;
+            var fast=padFresh?Fast:0;
+            var buttons=(telemetry!.LowResolutionPad.Buttons&~fast)|(padFresh?gamepad!.Value.Buttons&fast:0);
             foreach(var target in settings.Bindings.Keys) buttons&=~target;
             pad=pad with { Buttons=buttons|ButtonLearning.Apply(telemetry.Report,settings.Bindings) };
             // Gyro is a rate that Steam integrates over time: repeating a stale sample for the
@@ -51,7 +73,7 @@ public sealed class InputState
         }
         return new(pad,motion,motionFresh,padFresh,orientation.Value);
     }
-    public void Reset() { telemetry=null;gamepad=null;ExpectTelemetry=true;orientation.Reset(); }
+    public void Reset() { telemetry=null;gamepad=null;ExpectTelemetry=true;orientation.Reset();FastAllowed=Demoted=0;windowsButtons=0;Array.Clear(windowsChangedAt); }
 }
 
 public sealed class GyroOrientation

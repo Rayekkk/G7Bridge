@@ -144,6 +144,12 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
             {Access:PadAccess.Failed}=>L.Text("The controller did not answer or did not keep the value. Nothing else was changed; see the log for details.","De controller antwoordde niet of hield de waarde niet vast. Er is verder niets gewijzigd; zie het logboek voor details."),
             _=>string.Format(L.Text("Firmware {0} · profile {1}","Firmware {0} · profiel {1}"),info.Firmware.Length==0?"?":info.Firmware,info.Profile)
         };
+        if(info is {ButtonsChecked:true} && !working) {
+            var fast=main!.FastButtons;
+            PadStatus.Text+="\n"+(fast==ButtonRace.Standard?L.Text("Faster buttons: all standard buttons come straight from Windows.","Snellere knoppen: alle standaardknoppen komen rechtstreeks van Windows."):
+                fast==0?L.Text("Faster buttons: off, because the controller profile remaps them.","Snellere knoppen: uit, omdat het controllerprofiel ze omzet."):
+                string.Format(L.Text("Faster buttons: on, except {0} (remapped on the controller).","Snellere knoppen: aan, behalve {0} (omgezet op de controller)."),ButtonRace.Standard&~fast));
+        }
         if(info is null || working)return;
         syncing=true;
         Select(RateBox,info.ReportRate is >=0 and <=2?info.ReportRate:-1);

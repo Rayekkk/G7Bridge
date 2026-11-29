@@ -99,6 +99,7 @@ public partial class MainWindow : Window
     internal Task SetVibrationAsync(int percent)=>SendCommand(ServiceCommands.RumbleCommand(percent));
     internal PadInfo? Pad=>ServiceLive && last!.TelemetryFresh?last.Pad:null;
     internal Task SendPadCommandAsync(int code)=>SendCommand(code);
+    internal PadButtons FastButtons=>last?.FastButtons??0;
 
     private enum Tone {Neutral,Good,Caution,Critical}
     private void ShowStatus(string phase,string details,Tone tone)

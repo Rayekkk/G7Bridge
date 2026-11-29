@@ -20,7 +20,7 @@ inline bool IsLevel(uint8_t value) {return value==0 || value==25 || value==50 ||
 inline bool IsConfigPayload(std::span<const uint8_t> data) {
     if(data.size()==1)return data[0]==0x09 || data[0]==0x0B;
     if(data.size()==5) {
-        const bool bank=(data[1]>=1 && data[1]<=4) || data[1]==0x20;
+        const bool bank=(data[1]>=1 && data[1]<=5) || data[1]==0x20;   // 5 = the shared Shift layer
         const unsigned end=((data[2]<<8)|data[3])+data[4];
         return data[0]==0x04 && bank && data[4]>=1 && data[4]<=0x37 && end<=0x200;
     }

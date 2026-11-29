@@ -37,6 +37,7 @@ internal sealed class BridgeSession : IAsyncDisposable
     public bool IsRunning=>running is { IsCompleted:false };
     public string NativeInstanceId {get{lock(sync)return nativeInstanceId;}}
     public long OutputReports {get{lock(sync)return steam?.Reports??0;}}
+    public PadButtons FastButtons {get{lock(sync)return input.Fast;}}
     public long RumbleUpdates=>Interlocked.Read(ref rumbleUpdates);
     public string LastOutputReport {get{lock(sync)return steam?.LastReport??"";}}
 
@@ -72,15 +73,15 @@ internal sealed class BridgeSession : IAsyncDisposable
             uint lastRumble=0;long nextRumble=0,rumbleRetryAt=0;bool rumbleFailing=false;
             long nextBegin=0,beginDelay=1000;int unansweredBegins=0;
             // Controller settings are sent halfway between heartbeats, one at a time, once input flows.
-            long nextConfig=0;bool padRead=false;var answer=new byte[64];
-            long nextRates=clock.ElapsedMilliseconds+10_000,reportsAt=0;ulong[]? countersAt=null;
+            long nextConfig=0,nextPadRetry=0;bool padRead=false;int padRetries=0;var answer=new byte[64];
+            long nextRates=clock.ElapsedMilliseconds+60_000,reportsAt=0;ulong[]? countersAt=null;PadButtons demoted=0;
             while(!stop.IsCancellationRequested) {
                 bool initialize;lock(sync) initialize=gyroRequested && !gyroInitialized;
                 if(initialize && clock.ElapsedMilliseconds-started>=G7SessionSetup.MinimumStableMilliseconds) {
                     lock(sync) { gyroInitialized=true;connected=false;input.Reset();phase="Starting GameSir session: brief reconnection expected"; }
                     (transport,device)=await InitializeGyro(device,transport,stop);
                     started=clock.ElapsedMilliseconds;nextHeartbeat=0;seq=0;monitor=new();heartbeatEnabled=true;beginPending=true;
-                    nextConfig=0;padRead=false;lock(sync){pad=NewPad();padAvailable=false;}
+                    nextConfig=0;padRead=false;padRetries=0;lock(sync){pad=NewPad();padAvailable=false;}
                     lock(sync) {
                         input.Reset();latest=null;packetsAtStart=packets;gyroAtStart=telemetryPackets;
                         connected=true;exclusive=transport.Exclusive;phase="GameSir session open — waiting for motion data";
@@ -115,7 +116,13 @@ internal sealed class BridgeSession : IAsyncDisposable
                 if(nextConfig!=0 && now>=nextConfig && transport is GameInputTransport vendor) {
                     nextConfig=0;byte[]? command;
                     lock(sync) {
-                        if(!padRead && now-started>=3000 && input.Snapshot(now,settings).HasTelemetry){padRead=true;padAvailable=true;pad.Refresh();}
+                        if(pad.Info.ButtonsChecked && input.FastAllowed!=pad.Info.FastButtons)input.FastAllowed=pad.Info.FastButtons;
+                        if(!padRead && now-started>=PadConfigurator.SettleMilliseconds && input.Snapshot(now,settings).HasTelemetry){padRead=true;padAvailable=true;pad.Refresh();}
+                        // An unanswered automatic read is retried a little later (reads only).
+                        else if(padRead && pad.Info.Access==PadAccess.Failed && !pad.Info.ButtonsChecked && padRetries<PadConfigurator.AutomaticRetries) {
+                            if(nextPadRetry==0)nextPadRetry=now+PadConfigurator.RetryMilliseconds;
+                            else if(now>=nextPadRetry){nextPadRetry=0;padRetries++;Log?.Invoke("Reading controller settings again.");pad.Refresh();}
+                        }
                         command=pad.Tick(now);
                     }
                     if(command is not null)
@@ -123,10 +130,10 @@ internal sealed class BridgeSession : IAsyncDisposable
                         catch(IOException ex) {lock(sync)pad.Fail("Sending failed: "+ex.Message);}
                 }
                 if(now>=nextRates && transport is GameInputTransport counted) {
-                    nextRates=now+10_000;var counters=counted.Counters();long reports=OutputReports;string buttons;
+                    nextRates=now+60_000;var counters=counted.Counters();long reports=OutputReports;string buttons;
                     lock(sync){buttons=race.Summary();race.Reset();}
                     if(counters is not null && countersAt is not null && counters[1]!=countersAt[1])
-                        Log?.Invoke($"Input over 10 s: GIP pad messages {(counters[0]-countersAt[0])/10.0:0.#}/s ({(counters[1]-countersAt[1])/10.0:0.#}/s changed), telemetry {(counters[2]-countersAt[2])/10.0:0.#}/s, reports to Steam {(reports-reportsAt)/10.0:0.#}/s; standard buttons: {buttons}.");
+                        Log?.Invoke($"Input over 60 s: GIP pad messages {(counters[0]-countersAt[0])/60.0:0.#}/s ({(counters[1]-countersAt[1])/60.0:0.#}/s changed), telemetry {(counters[2]-countersAt[2])/60.0:0.#}/s, reports to Steam {(reports-reportsAt)/60.0:0.#}/s; standard buttons: {buttons}.");
                     countersAt=counters;reportsAt=reports;
                 }
                 if(transport is GameInputTransport answers) {
@@ -139,6 +146,7 @@ internal sealed class BridgeSession : IAsyncDisposable
                 lock(sync) {
                     if(count>0) {
                         RecordPacket(data.AsSpan(0,count),now);
+                        if(input.Demoted!=demoted){demoted=input.Demoted;Log?.Invoke($"Buttons {demoted} now come from telemetry: Windows and the physical controller disagreed (a remap, latch or profile change).");}
                         if(input.Snapshot(now,settings).HasTelemetry) phase="Receiver connected — receiving motion data";
                     }
                     // A missing optional gyro stream never closes an otherwise live USB session.

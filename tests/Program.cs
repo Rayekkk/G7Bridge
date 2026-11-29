@@ -675,8 +675,14 @@ var tests = new (string Name, Action Body)[] {
         True(pad.Tick(now+=250)!.SequenceEqual(new byte[]{4,2,0,0x20,0x11}));
         var block=new byte[]{2,0,0x20,0x11}.Concat(new byte[17]).ToArray();block[4]=75;block[5]=75;block[4+16]=1;pad.Accept(PadAnswer(0x05,block));
         True(pad.Tick(now+=250)!.SequenceEqual(new byte[]{4,0x20,1,0xF6,4}));pad.Accept(PadAnswer(0x05,[0x20,1,0xF6,4,1,10,1,100]));
-        True(pad.Tick(now+=250) is null);
-        var info=pad.Info;Equal(PadAccess.Ready,info.Access);Equal("2.4.4",info.Firmware);Equal(2,info.Profile);
+        True(!pad.Info.ButtonsChecked);
+        var banks=new List<byte>();
+        for(var command=pad.Tick(now+=250);command is not null;command=pad.Tick(now+=250)) {
+            Equal((byte)4,command[0]);banks.Add(command[1]);
+            pad.Accept(PadAnswer(0x05,command.Skip(1).Concat(new byte[command[4]]).ToArray()));
+        }
+        True(banks.SequenceEqual(new byte[]{2,2,2,2,5,5,5,5,2}));
+        var info=pad.Info;True(info.ButtonsChecked);Equal(ButtonRace.Standard,info.FastButtons);Equal(PadAccess.Ready,info.Access);Equal("2.4.4",info.Firmware);Equal(2,info.Profile);
         Equal(1,info.ReportRate);Equal(75,info.VibrationLeft);Equal(75,info.VibrationRight);Equal(1,info.DockAuto);Equal(10,info.SleepMinutes);Equal(100,info.DockLight);
     }),
     ("A profile setting is written to the active profile and confirmed by read-back", () => {
@@ -706,6 +712,40 @@ var tests = new (string Name, Action Body)[] {
         pad.Refresh();True(pad.Tick(10_000)!.SequenceEqual(new byte[]{0x09}));
         pad.Accept(PadAnswer(0x0A,[]));True(pad.Tick(10_250)!.SequenceEqual(new byte[]{0x0B}));
         pad.Accept(PadAnswer(0x0C,[9]));Equal(PadAccess.Failed,pad.Info.Access);True(pad.Tick(10_500) is null);
+    }),
+    ("Button tables mark a remapped slot and the button it produces; native records stay fast", () => {
+        var table=new byte[PadButtonTables.Length];
+        void Slot(int n,byte code){table[n*7]=1;table[n*7+1]=code;}
+        Slot(8,0x09);Slot(9,0x0A);   // A and B explicitly native
+        Equal((PadButtons)0,PadButtonTables.Remapped(table));
+        Slot(16,0x09);               // L4 produces A
+        Equal(PadButtons.A,PadButtonTables.Remapped(table));
+        Slot(10,0x5C);               // X sends the keyboard key A
+        Equal(PadButtons.A|PadButtons.X,PadButtonTables.Remapped(table));
+        table[PadButtonTables.LtKeycode-PadButtonTables.First]=0x0C;   // LT produces Y
+        True(PadButtonTables.Remapped(table).HasFlag(PadButtons.Y));
+        var clean=new byte[PadButtonTables.Length];
+        Equal(ButtonRace.Standard,PadButtonTables.Fast(clean,clean,false,1,2));
+        Equal(ButtonRace.Standard&~(PadButtons.Up|PadButtons.Down|PadButtons.Left|PadButtons.Right),PadButtonTables.Fast(clean,clean,true,1,2));
+        Equal((PadButtons)0,PadButtonTables.Fast(clean,clean,false,3,2));
+        Equal(ButtonRace.Standard&~(PadButtons.A|PadButtons.X|PadButtons.Y),PadButtonTables.Fast(clean,table,false,1,2));
+    }),
+    ("Allowed standard buttons come from Windows; a lasting disagreement hands one back to telemetry", () => {
+        var input=new InputState();var settings=new BridgeSettings();
+        byte[] Windows(ushort buttons){var p=new byte[64];p[0]=0x20;p[3]=14;BinaryPrimitives.WriteUInt16LittleEndian(p.AsSpan(4),buttons);return p;}
+        byte[] Physical(byte face){var p=TelemetryFrame();p[55]=face;return p;}
+        input.Accept(Physical(15),0);input.Accept(Windows(16),2);   // Windows already shows A (bit 16)
+        True(!input.Snapshot(3,settings).Pad.Buttons.HasFlag(PadButtons.A));   // not allowed yet
+        input.FastAllowed=ButtonRace.Standard;
+        True(input.Snapshot(3,settings).Pad.Buttons.HasFlag(PadButtons.A));
+        input.Accept(Physical(15|0x20),16);True(input.Snapshot(16,settings).Pad.Buttons.HasFlag(PadButtons.A));
+        input.Accept(Windows(0),40);input.Accept(Windows(16),44);input.Accept(Windows(0),48);   // a quick tap telemetry never saw
+        input.Accept(Physical(15),64);Equal((PadButtons)0,input.Demoted);
+        input.Accept(Windows(16),70);                                // A from a remapped paddle
+        input.Accept(Physical(15),80);input.Accept(Physical(15),112);Equal((PadButtons)0,input.Demoted);
+        input.Accept(Physical(15),128);Equal(PadButtons.A,input.Demoted);
+        True(!input.Snapshot(130,settings).Pad.Buttons.HasFlag(PadButtons.A));
+        input.Reset();Equal((PadButtons)0,input.Demoted|input.FastAllowed);
     }),
     ("Button timing pairs the same state from both sources and measures which came first", () => {
         var race=new ButtonRace();

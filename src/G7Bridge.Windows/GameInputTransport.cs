@@ -72,7 +72,7 @@ internal sealed class GameInputTransport : IControllerTransport
         log("GameInput reports: "+info.Reports);
         log("Physical USB location: "+(string.IsNullOrWhiteSpace(PhysicalKey)?"unknown — automatic mode switch refused":PhysicalKey));
         log(device.Key.StartsWith("GIP:",StringComparison.Ordinal)?
-            "Windows GIP: axes from GamepadReading and original pad reports; physical buttons and gyro from device telemetry.":
+            "Windows GIP: axes, and standard buttons the controller does not remap, from GamepadReading and pad reports; other buttons, triggers and gyro from device telemetry.":
             "Diagnostics: GIP headers and ordinary pad frames are reconstructed from GameInput; only raw payload is unmodified device input.");
         if(G7DeviceCatalog.IsSessionIdentity(info.Vendor,info.Product)) {
             int prepared=g7_prepare_vendor(handle);
