@@ -84,7 +84,9 @@ internal sealed class ControllerService : ServiceBase
     protected override void OnStart(string[] args)
     {
         if(!WindowsIdentity.GetCurrent().IsSystem)throw new InvalidOperationException("The controller service requires the LocalSystem account.");
-        worker=Task.Run(()=>Run(shutdown.Token));
+        // A worker that ends without a stop request (startup error) must not leave the
+        // service "Running" while idle; exiting lets the service recovery restart it.
+        worker=Task.Run(()=>Run(shutdown.Token)).ContinueWith(_=>{if(!shutdown.IsCancellationRequested)Environment.Exit(1);},TaskScheduler.Default);
     }
     protected override void OnStop()
     {
@@ -200,10 +202,15 @@ internal sealed class ControllerService : ServiceBase
                                             if(!string.Equals(hiding.Root,session.NativeInstanceId,StringComparison.OrdinalIgnoreCase))throw new IOException("The paired controller instance changed.");
                                             state.HiddenInstance=session.NativeInstanceId;
                                             await Task.Run(()=>session.StartSteam(physicalInputHidden:true),stop);
-                                            outputError="";state.Attention="";
+                                            outputError="";state.Attention="";gate.OutputStarted();
                                         } catch(Exception ex) {
                                             outputError="Virtual output: "+ex.Message;state.Attention="output";ServiceFiles.Log(outputError);
                                             hiding?.Dispose();hiding=null;state.HiddenInstance="";
+                                            // A persistent output error must not hide/unhide the controller forever.
+                                            if(gate.OutputFailed()==GateAction.Release) {
+                                                ServiceFiles.Log($"Virtual output failed {ConnectionGate.MaximumFailures} times; the physical controller is released until it reconnects.");
+                                                break;
+                                            }
                                         }
                                     } else if(outputError.Length!=0)state.Phase=outputError;
                                 }

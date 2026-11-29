@@ -14,7 +14,7 @@ public sealed class ConnectionGate
     public bool HoldHiding=>!Released;
     public GateAction Next(bool controllerPresent,long now=0)
     {
-        if(!controllerPresent){Released=false;failures=0;graceStart=null;return GateAction.Wait;}
+        if(!controllerPresent){Released=false;failures=0;outputFailures=0;graceStart=null;return GateAction.Wait;}
         graceStart??=now;
         return Released?GateAction.Wait:GateAction.Start;
     }
@@ -38,6 +38,15 @@ public sealed class ConnectionGate
         if(receivedTelemetry){failures=0;return GateAction.Wait;}
         if(!hidingApplies)return GateAction.Wait;
         if(++failures<MaximumFailures)return GateAction.Wait;
+        Released=true;return GateAction.Release;
+    }
+    // Virtual output failures are counted apart from sessions: a failed output start
+    // still ends a session that received telemetry, which resets `failures`.
+    private int outputFailures;
+    public void OutputStarted()=>outputFailures=0;
+    public GateAction OutputFailed()
+    {
+        if(++outputFailures<MaximumFailures)return GateAction.Wait;
         Released=true;return GateAction.Release;
     }
 }

@@ -119,6 +119,7 @@ struct Factory : winrt::implements<Factory,Custom::ICustomGameControllerFactory>
     // object returned by CreateGameController immediately after that callback.
     std::vector<winrt::com_ptr<Sink>> sinks;
     HRESULT lastError=S_OK;
+    uint32_t lastErrorCall=0;
     uint32_t calls=0,ignored=0,created=0,connected=0,aggregated=0;
     uint16_t lastVendor=0,lastProduct=0;
     bool registered=false;
@@ -130,7 +131,7 @@ struct Factory : winrt::implements<Factory,Custom::ICustomGameControllerFactory>
             // This supplementary route is enabled only for Anthony's observed PID.
             if(vendor!=0x3537 || product!=0x106B){std::lock_guard lock(mutex);++ignored;return nullptr;}
             auto gip=provider.try_as<Custom::GipGameControllerProvider>();
-            if(!gip){std::lock_guard lock(mutex);lastError=E_NOINTERFACE;return nullptr;}
+            if(!gip){std::lock_guard lock(mutex);lastError=E_NOINTERFACE;lastErrorCall=calls;return nullptr;}
             auto weak=get_weak();
             auto shell=new AggregationShell([weak,provider,gip](auto const& outer) {
                 winrt::Windows::Foundation::IInspectable inner;
@@ -142,7 +143,7 @@ struct Factory : winrt::implements<Factory,Custom::ICustomGameControllerFactory>
             });
             {std::lock_guard lock(mutex);++created;lastError=S_OK;}
             return {static_cast<IGipAggregation*>(shell),winrt::take_ownership_from_abi};
-        } catch(...) {std::lock_guard lock(mutex);lastError=winrt::to_hresult();return nullptr;}
+        } catch(...) {std::lock_guard lock(mutex);lastError=winrt::to_hresult();lastErrorCall=calls;return nullptr;}
     }
     void OnGameControllerAdded(Wgi::IGameController const&) { }
     void Retain(winrt::com_ptr<Sink> sink) {
@@ -169,6 +170,9 @@ struct Factory : winrt::implements<Factory,Custom::ICustomGameControllerFactory>
         if(removedSink)removedSink->Invalidate();
     }
     HRESULT LastError(){std::lock_guard lock(mutex);return lastError;}
+    uint32_t Calls(){std::lock_guard lock(mutex);return calls;}
+    // Only an error from a factory call after `since` belongs to the caller waiting now.
+    HRESULT ErrorAfter(uint32_t since){std::lock_guard lock(mutex);return lastErrorCall>since?lastError:S_OK;}
     void Registered(){std::lock_guard lock(mutex);registered=true;}
     std::wstring Describe() {
         std::lock_guard lock(mutex);const auto alive=static_cast<uint32_t>(sinks.size());
@@ -185,7 +189,11 @@ struct Factory : winrt::implements<Factory,Custom::ICustomGameControllerFactory>
         std::vector<winrt::com_ptr<Sink>> disconnected;
         {std::lock_guard lock(mutex);snapshot=sinks;}
         for(auto& sink:snapshot) {
-            if(sink->Connected())result.push_back(sink);
+            bool live=false;
+            // A dead provider may throw (e.g. RPC disconnected); treat it as removed so one
+            // stale sink cannot block every later scan.
+            try {live=sink->Connected();} catch(...) {live=false;}
+            if(live)result.push_back(sink);
             else {sink->Invalidate();disconnected.push_back(sink);}
         }
         {std::lock_guard lock(mutex);
@@ -320,10 +328,11 @@ HRESULT OpenVendorChannel(IGameInput* api,IGameInputDevice* device,std::shared_p
         Apartment apartment;
         channel.factory=GetFactory();
         const uint64_t deadline=GetTickCount64()+3000;
+        const uint32_t since=channel.factory->Calls();
         std::vector<winrt::com_ptr<Sink>> providers;
         do {
             providers=channel.factory->Connected();if(!providers.empty())break;
-            HRESULT error=channel.factory->LastError();
+            HRESULT error=channel.factory->ErrorAfter(since);
             if(FAILED(error)){std::lock_guard lock(channel.inbox->mutex);channel.inbox->note=L"Windows provider could not create a GIP input sink";return error;}
             Sleep(20);
         } while(GetTickCount64()<deadline);

@@ -481,6 +481,31 @@ var tests = new (string Name, Action Body)[] {
         var stale=state.Snapshot(1500,settings);True(!stale.HasTelemetry);
         Equal(default(PadState),stale.Pad);Equal(default(MotionState),stale.Motion);
     }),
+    ("Gyro stops after 40 ms of silence while buttons stay held for 150 ms", () => {
+        var state=new InputState();var p=TelemetryFrame();p[57]=8;p[17]=32;
+        var settings=new BridgeSettings();settings.Bindings[PadButtons.L4]=new(57,8,true);
+        state.Accept(p,1000);
+        True(state.Snapshot(1040,settings).Motion!=default(MotionState));
+        var gap=state.Snapshot(1100,settings);
+        True(gap.HasTelemetry);Equal(PadButtons.L4,gap.Pad.Buttons);Equal(default(MotionState),gap.Motion);
+    }),
+    ("A stalled radio link releases the repeated Windows gamepad reading", () => {
+        var state=new InputState();state.Accept(TelemetryFrame(),1000);
+        // Windows keeps returning its last reading (stick held) although telemetry stopped.
+        for(long t=1000;t<=1400;t+=8)state.Accept(GameInputPackets.Gamepad(0,0,0,1,0,0,0),t);
+        True(state.Snapshot(1400,new()).Pad.LX!=0);
+        for(long t=1408;t<=1600;t+=8)state.Accept(GameInputPackets.Gamepad(0,0,0,1,0,0,0),t);
+        Equal(default(PadState),state.Snapshot(1600,new()).Pad);
+    }),
+    ("Repeated virtual output failures release hiding even though sessions received telemetry", () => {
+        var gate=new ConnectionGate();
+        for(int i=1;i<=2;i++){Equal(GateAction.Start,gate.Next(true));Equal(GateAction.Wait,gate.OutputFailed());Equal(GateAction.Wait,gate.SessionEnded(true));}
+        Equal(GateAction.Start,gate.Next(true));Equal(GateAction.Release,gate.OutputFailed());
+        Equal(GateAction.Wait,gate.SessionEnded(true));True(gate.Released);True(!gate.HoldHiding);
+        Equal(GateAction.Wait,gate.Next(true));
+        Equal(GateAction.Wait,gate.Next(false));Equal(GateAction.Start,gate.Next(true));Equal(GateAction.Wait,gate.OutputFailed());
+        gate.OutputStarted();Equal(GateAction.Wait,gate.OutputFailed());Equal(GateAction.Wait,gate.OutputFailed());
+    }),
     ("Disconnect reset cannot replay old controls after reconnect", () => {
         var state=new InputState();state.Accept(TelemetryFrame(),1000);state.Reset();
         True(!state.Snapshot(1001,new()).HasTelemetry);

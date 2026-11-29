@@ -10,6 +10,9 @@ public sealed class InputState
     private PadState? gamepad;
     private long telemetryTime,gamepadTime;
     private readonly GyroOrientation orientation=new();
+    // Telemetry arrives about every 16 ms; this tolerates one or two lost samples.
+    public const long MotionFreshMilliseconds=40;
+    public const long LinkLostMilliseconds=500;
     public void Accept(ReadOnlySpan<byte> packet,long milliseconds)
     {
         if(G7Protocol.TryTelemetry(packet,out var t)) { telemetry=t;telemetryTime=milliseconds; }
@@ -19,7 +22,11 @@ public sealed class InputState
     {
         bool motionFresh=telemetry is not null && milliseconds>=telemetryTime && milliseconds-telemetryTime<=150;
         bool padFresh=gamepad is not null && milliseconds>=gamepadTime && milliseconds-gamepadTime<=150;
-        var pad=padFresh ? gamepad!.Value : motionFresh ? telemetry!.LowResolutionPad : default;
+        // Windows repeats its last gamepad reading while the radio link stalls, so once
+        // telemetry has been seen, its prolonged silence is the only reliable "link lost"
+        // signal. Short gaps keep the Windows sticks (see the stale-trigger test).
+        bool linkLost=telemetry is not null && milliseconds-telemetryTime>LinkLostMilliseconds;
+        var pad=linkLost ? default : padFresh ? gamepad!.Value : motionFresh ? telemetry!.LowResolutionPad : default;
         // Keep Windows/GIP stick precision, but use physical trigger travel once
         // vendor telemetry is available. Never jump back to clipped profile values
         // during a telemetry gap; release these axes until their source recovers.
@@ -32,8 +39,12 @@ public sealed class InputState
             var buttons=telemetry!.LowResolutionPad.Buttons;
             foreach(var target in settings.Bindings.Keys) buttons&=~target;
             pad=pad with { Buttons=buttons|ButtonLearning.Apply(telemetry.Report,settings.Bindings) };
-            motion=MotionConversion.Convert(telemetry,settings);
-            orientation.Update(motion,telemetryTime);
+            // Gyro is a rate that Steam integrates over time: repeating a stale sample for the
+            // whole 150 ms button window would keep turning the camera after a dropout.
+            if(milliseconds-telemetryTime<=MotionFreshMilliseconds) {
+                motion=MotionConversion.Convert(telemetry,settings);
+                orientation.Update(motion,telemetryTime);
+            }
         }
         return new(pad,motion,motionFresh,padFresh,orientation.Value);
     }

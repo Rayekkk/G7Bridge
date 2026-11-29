@@ -76,6 +76,8 @@ internal static class ServiceSetup
             await Sc("create", ServiceFiles.Name, "binPath=", ExpectedCommand, "start=", "demand", "obj=", "LocalSystem", "DisplayName=", "G7 Bridge Controller Service");
         await Sc("sdset", ServiceFiles.Name, $"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;CCLCSWRPWP;;;{owner.Value})");
         await Sc("description", ServiceFiles.Name, "GameSir G7 Pro to virtual Steam Controller. Start and stop through G7 Bridge.");
+        // Restart twice after an unexpected exit (see ControllerService.OnStart), then stay stopped.
+        await Sc("failure", ServiceFiles.Name, "reset=", "86400", "actions=", "restart/5000/restart/30000");
         if (createShortcut) CreateShortcut();
         return restartRequired ? 3010 : 0;
     }

@@ -17,7 +17,7 @@ internal sealed class BridgeSession : IAsyncDisposable
     private SteamOutput? steam;
     private BridgeSettings settings=new();
     private Telemetry? latest;
-    private long packets,telemetryPackets;
+    private long packets,telemetryPackets,lastTelemetryAt;
     private long rumbleUpdates;
     private bool connected,exclusive;
     private string transportKind="";
@@ -66,7 +66,7 @@ internal sealed class BridgeSession : IAsyncDisposable
             byte seq=0;
             bool beginPending=heartbeatEnabled;
             var monitor=new GyroWaitMonitor();
-            uint lastRumble=0;long nextRumble=0;bool rumbleAvailable=true;
+            uint lastRumble=0;long nextRumble=0;bool rumbleAvailable=true;long nextBegin=0;
             while(!stop.IsCancellationRequested) {
                 bool initialize;lock(sync) initialize=gyroRequested && !gyroInitialized;
                 if(initialize && clock.ElapsedMilliseconds-started>=G7SessionSetup.MinimumStableMilliseconds) {
@@ -81,6 +81,11 @@ internal sealed class BridgeSession : IAsyncDisposable
                 }
                 stop.ThrowIfCancellationRequested();
                 long now=clock.ElapsedMilliseconds;
+                // Stale telemetry now neutralizes all input (InputState), so if the stream stops
+                // while the session lives (controller slept and woke), ask for it again.
+                if(heartbeatEnabled && !beginPending && telemetryPackets>gyroAtStart && now-lastTelemetryAt>1000 && now>=nextBegin) {
+                    beginPending=true;nextBegin=now+1000;
+                }
                 if(heartbeatEnabled && now>=nextHeartbeat) {
                     try {
                         if(beginPending) {transport.Write(G7Protocol.BeginSession(++seq));beginPending=false;}
@@ -107,7 +112,8 @@ internal sealed class BridgeSession : IAsyncDisposable
                         gyroInitialized && !heartbeatEnabled ? "Ordinary input remains active; the additional GameSir channel was denied. Save diagnostics. No further mode switch is requested in this session.":
                         "Ordinary input received, no gyro yet. The service handles gyro activation.");
                     var current=input.Snapshot(now,settings);
-                    steam?.Submit(current,unchecked((uint)(clock.ElapsedTicks*1_000_000L/Stopwatch.Frequency)),latest);
+                    // Microseconds, wrapping at 32 bits; Elapsed.Ticks avoids the multiply overflow after ~10 days.
+                    steam?.Submit(current,unchecked((uint)(clock.Elapsed.Ticks/10)),latest);
                     desiredRumble=current.HasTelemetry?(steam?.CurrentRumble??0):0;
                 }
                 if(rumbleAvailable && transport is GameInputTransport motor && (desiredRumble!=lastRumble || (desiredRumble!=0 && now>=nextRumble))) {
@@ -135,7 +141,7 @@ internal sealed class BridgeSession : IAsyncDisposable
         packets++;rawFrames.Enqueue(packet.ToArray());while(rawFrames.Count>64)rawFrames.Dequeue();
         input.Accept(packet,now);
         if(G7Protocol.TryTelemetry(packet,out var t)) {
-            latest=t;telemetryPackets++;frames.Enqueue(t!.Report);while(frames.Count>64)frames.Dequeue();
+            latest=t;telemetryPackets++;lastTelemetryAt=now;frames.Enqueue(t!.Report);while(frames.Count>64)frames.Dequeue();
         }
         if(packets<=5)Log?.Invoke($"Received: {packet.Length} bytes, report {packet[0]:X2}.");
     }
