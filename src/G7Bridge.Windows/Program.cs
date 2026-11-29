@@ -47,9 +47,15 @@ internal static class Program
         else if (args.Length!=0 && !trayOnly && args is not ["--render-ui", _]) return 2;
 
         ApplicationConfiguration.Initialize();
+        // The tray menu follows the Windows light/dark setting like the WPF window.
+        System.Windows.Forms.Application.SetColorMode(SystemColorMode.System);
+        var app=new System.Windows.Application{ShutdownMode=System.Windows.ShutdownMode.OnExplicitShutdown,ThemeMode=System.Windows.ThemeMode.System};
         if (args.Length>=2 && args[0]=="--render-ui")
         {
-            using var preview=new ServiceForm(startAutomatically:false);
+            // Optional G7BRIDGE_THEME=Light|Dark renders one theme regardless of the Windows setting.
+            if(Environment.GetEnvironmentVariable("G7BRIDGE_THEME") is "Light" or "Dark")
+                app.ThemeMode=new System.Windows.ThemeMode(Environment.GetEnvironmentVariable("G7BRIDGE_THEME")!);
+            var preview=new MainWindow(startAutomatically:false);
             preview.RenderPreview(args[1]);
             TrayIcons.RenderSheet(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[1]))!,Path.GetFileNameWithoutExtension(args[1])+"-tray.png"));
             return 0;
@@ -59,14 +65,15 @@ internal static class Program
         {
             // A sign-in start never brings an already running window forward.
             if (trayOnly) return 0;
-            try { using var show=EventWaitHandle.OpenExisting(ServiceForm.ShowSignal); show.Set(); return 0; }
+            try { using var show=EventWaitHandle.OpenExisting(MainWindow.ShowSignal); show.Set(); return 0; }
             catch (WaitHandleCannotBeOpenedException)
             {
                 MessageBox.Show(UiLanguage.Text("G7 Bridge is already in the system tray.","G7 Bridge staat al in het systeemvak."),"G7 Bridge");
                 return 1;
             }
         }
-        Application.Run(new ServiceForm(trayOnly:trayOnly));
+        _=new MainWindow(trayOnly:trayOnly);
+        app.Run();
         return 0;
     }
 

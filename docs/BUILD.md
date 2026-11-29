@@ -46,7 +46,7 @@ Waiting and pacing:
 - Nexus, a driver problem or several receivers release the rule while they last, and a failed release is retried.
 - During an input session, `TimerResolution` requests 1 ms timer resolution for the service process. Without it, short waits since Windows 10 2004 take the default ~15.6 ms tick.
 
-The app accepts `--tray` for its per-user `Run` entry: it starts without a window and never triggers setup elevation by itself. `Autostart` only registers the installed Program Files executable. The first run of a version with this feature enables it once, and afterwards only the user's choice counts. Tray icons are drawn at runtime as in-memory PNG ICO files. `--render-ui` also writes a `-tray.png` sheet with every icon state.
+The app accepts `--tray` for its per-user `Run` entry: it starts without a window and never triggers setup elevation by itself. `Autostart` only registers the installed Program Files executable. The first run of a version with this feature enables it once, and afterwards only the user's choice counts. Tray icons are drawn at runtime as in-memory PNG ICO files. `--render-ui` also writes a `-tray.png` sheet with every icon state; set `G7BRIDGE_THEME=Light` or `Dark` to render one theme regardless of the Windows setting. The window is WPF with the Fluent theme following the Windows light/dark mode; the tray icon stays WinForms.
 
 ## Installer lifecycle
 
