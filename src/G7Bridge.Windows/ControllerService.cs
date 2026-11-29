@@ -113,7 +113,7 @@ internal sealed class ControllerService : ServiceBase
     {
         if(command==ServiceCommands.Pause){paused=true;ServiceFiles.Log("Paused from the app.");}
         else if(command==ServiceCommands.Resume){paused=false;ServiceFiles.Log("Resumed from the app.");}
-        else if(command==PadCommands.Refresh || PadCommands.Parse(command) is not null) {
+        else if(command is PadCommands.Refresh or ServiceCommands.GyroMeterOn or ServiceCommands.GyroMeterOff || PadCommands.Parse(command) is not null) {
             if(padCommands.Count<8)padCommands.Enqueue(command);
         }
         else if(ServiceCommands.RumblePercent(command) is int percent) {

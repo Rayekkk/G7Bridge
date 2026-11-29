@@ -28,6 +28,7 @@ internal sealed class BridgeSession : IAsyncDisposable
     private bool padAvailable;
     // Diagnostics: input rates and how much earlier Windows shows standard buttons than telemetry.
     private readonly ButtonRace race=new();
+    private readonly GyroTurnMeter gyroMeter=new();
     public event Action<string>? Log;
     // Vibration strength applied to the physical motors (0-100 %), set by the service.
     public volatile int RumblePercent=100;
@@ -193,6 +194,7 @@ internal sealed class BridgeSession : IAsyncDisposable
         input.Accept(packet,now);
         if(G7Protocol.TryTelemetry(packet,out var t)) {
             latest=t;telemetryPackets++;lastTelemetryAt=now;race.Telemetry(t!.LowResolutionPad.Buttons,now);
+            if(gyroMeter.Sample(t.GX,t.GY,t.GZ,now) is string turn)Log?.Invoke(turn);
         }
         else if(G7Protocol.TryGamepad(packet,out var gip))race.Gip(gip.Buttons,now);
         if(packets<=5)Log?.Invoke($"Received: {packet.Length} bytes, report {packet[0]:X2}.");
@@ -203,6 +205,10 @@ internal sealed class BridgeSession : IAsyncDisposable
     public string PadCommand(int code)
     {
         lock(sync) {
+            if(code is ServiceCommands.GyroMeterOn or ServiceCommands.GyroMeterOff) {
+                gyroMeter.Armed=code==ServiceCommands.GyroMeterOn;
+                return gyroMeter.Armed?"Gyro turn measurement armed: keep the controller still, turn it, then keep it still for a second.":"Gyro turn measurement off.";
+            }
             if(!padAvailable)return "Controller settings are not available yet; wait until input is active.";
             if(code==PadCommands.Refresh){if(pad.Busy)return "Controller settings are busy; try again.";pad.Refresh();return "Reading controller settings.";}
             if(PadCommands.Parse(code) is not var (setting,value))return "Unknown controller setting command.";

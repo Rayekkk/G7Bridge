@@ -755,10 +755,19 @@ var tests = new (string Name, Action Body)[] {
         True(race.Leads.SequenceEqual(new long[]{12,-4}));True(race.Summary().StartsWith("2 changes"));
         race.Reset();Equal("no changes",race.Summary());
     }),
+    ("A gyro turn between two still periods is integrated once, with the rest bias removed", () => {
+        var meter=new GyroTurnMeter();True(meter.Sample(0,0,500,0) is null);
+        meter.Armed=true;long t=0;string? report=null;
+        for(int i=0;i<60;i++)report??=meter.Sample(-16,0,-12,t+=16);   // still, bias -16/0/-12
+        for(int i=0;i<250;i++)report??=meter.Sample(-16,0,(short)(1600-12),t+=16);   // 100 dps at 16 counts for 4 s
+        for(int i=0;i<80;i++)report??=meter.Sample(-16,0,-12,t+=16);
+        True(report is not null && report.Contains("Z 64")&&report.Contains("X 0"));
+        report=null;for(int i=0;i<200;i++)report??=meter.Sample(-16,0,-12,t+=16);True(report is null);
+    }),
     ("Controller setting service codes are unique user codes that do not overlap other commands", () => {
         var codes=PadCommands.Codes.ToArray();
         Equal(codes.Length,codes.Distinct().Count());
-        True(codes.All(c=>c is >=128 and <=255 && c!=ServiceCommands.Pause && c!=ServiceCommands.Resume && ServiceCommands.RumblePercent(c) is null));
+        True(codes.All(c=>c is >=128 and <=255 && c!=ServiceCommands.Pause && c!=ServiceCommands.Resume && c!=ServiceCommands.GyroMeterOn && c!=ServiceCommands.GyroMeterOff && ServiceCommands.RumblePercent(c) is null));
         foreach(var setting in Enum.GetValues<PadSetting>())
             foreach(int value in Enumerable.Range(0,101).Where(v=>PadProtocol.IsAllowed(setting,v)))
                 Equal((setting,value),PadCommands.Parse(PadCommands.Code(setting,value))!.Value);
@@ -766,9 +775,11 @@ var tests = new (string Name, Action Body)[] {
     }),
     ("Gyro conversion removes bias, uses physical scales and clamps", () => {
         var s=new BridgeSettings { GyroCountsPerDps=16, GyroBias=[16,0,0] };
-        var t=new Telemetry(32,0,0,0,0,8192,50,false,default,TelemetryFrame());
+        // Flat on a table: gravity on G7 Y, a turn on G7 Y; Triton wants both on Z and roll negated on Y.
+        var t=new Telemetry(32,48,16,0,8192,0,50,false,default,TelemetryFrame());
         var m=MotionConversion.Convert(t,s);
-        Equal((short)16,m.GX); Equal((short)16384,m.AZ);
+        Equal((short)16,m.GX); Equal((short)49,m.GZ); Equal((short)-16,m.GY);
+        Equal((short)16384,m.AZ); Equal((short)0,m.AY);
         s.GyroCountsPerDps=0.001;
         Equal(short.MaxValue,MotionConversion.Convert(t,s).GX);
     })

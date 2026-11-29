@@ -19,6 +19,8 @@ public static class ServiceCommands
 {
     // Windows service user-defined control codes (128-255) sent by the tray app.
     public const int Pause=128,Resume=129,RumbleBase=140; // RumbleBase+0..10 = 0..100 %
+    // Diagnostics: arm or disarm GyroTurnMeter, which logs each turn's raw gyro integral.
+    public const int GyroMeterOn=200,GyroMeterOff=201;
     public static int? RumblePercent(int command)=>command is >=RumbleBase and <=RumbleBase+10?(command-RumbleBase)*10:null;
     public static int RumbleCommand(int percent)=>RumbleBase+Math.Clamp((percent+5)/10,0,10);
     // Both motors are packed as left (low 16 bits) and right (high 16 bits) strength.

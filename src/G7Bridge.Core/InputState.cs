@@ -120,3 +120,35 @@ public sealed class ButtonRace
         $"{leads.Count} changes, Windows earlier by {leads.Average():0.#} ms on average (median {leads.Order().ElementAt(leads.Count / 2)}, min {leads.Min()}, max {leads.Max()})";
     public void Reset() => leads.Clear();
 }
+
+// Diagnostics: integrates raw gyro counts over each turn between two still periods, so a known
+// physical rotation (e.g. 360 degrees flat on a table) gives the sensor's counts per degree/second.
+public sealed class GyroTurnMeter
+{
+    public const int StillCounts = 60, StillMilliseconds = 1000, MinimumIntegral = 500;
+    private readonly double[] bias = new double[3], sum = new double[3];
+    private int restSamples;
+    private long last = -1, stillSince = -1, turnStarted = -1;
+    public bool Armed { get; set; }
+    public string? Sample(short gx, short gy, short gz, long now)
+    {
+        if (!Armed) return null;
+        double[] g = [gx, gy, gz];
+        double dt = last < 0 ? 0 : Math.Min(now - last, 100) / 1000.0;
+        last = now;
+        if (restSamples == 0) { for (int i = 0; i < 3; i++) bias[i] = g[i]; restSamples = 1; return null; }
+        bool still = Enumerable.Range(0, 3).All(i => Math.Abs(g[i] - bias[i]) < StillCounts);
+        if (turnStarted < 0) {
+            if (still) { restSamples++; for (int i = 0; i < 3; i++) bias[i] += (g[i] - bias[i]) / Math.Min(restSamples, 200); return null; }
+            turnStarted = now; stillSince = -1; Array.Clear(sum);
+        }
+        for (int i = 0; i < 3; i++) sum[i] += (g[i] - bias[i]) * dt;
+        if (!still) { stillSince = -1; return null; }
+        if (stillSince < 0) stillSince = now;
+        if (now - stillSince < StillMilliseconds) return null;
+        double seconds = (stillSince - turnStarted) / 1000.0;
+        turnStarted = -1;
+        if (sum.Max(Math.Abs) < MinimumIntegral) return null;
+        return $"Gyro turn over {seconds:0.0} s: raw integral X {sum[0]:0}, Y {sum[1]:0}, Z {sum[2]:0} count*s (rest bias {bias[0]:0.0}, {bias[1]:0.0}, {bias[2]:0.0}). For a 360 degree turn, counts per degree/second = |integral| / 360.";
+    }
+}
