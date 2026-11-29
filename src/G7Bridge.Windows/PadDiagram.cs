@@ -16,10 +16,22 @@ namespace G7Bridge.Windows;
 // Fluent theme resources, so light/dark and accent changes repaint automatically.
 public sealed class PadDiagram : FrameworkElement
 {
-    private const double DesignWidth=700,DesignHeight=455;
-    private static readonly Point[] Outline=[new(168,86),new(120,103),new(89,186),new(83,277),new(109,316),new(142,317),new(184,270),new(242,283),
-        new(458,283),new(516,270),new(558,317),new(591,316),new(617,277),new(611,186),new(580,103),new(532,86)];
-    private static readonly Geometry BodyGeometry=ClosedCurve(Outline,0.32);
+    private const double DesignWidth=700,DesignHeight=468;
+    // Controller silhouette from the app icon's G7 Pro drawing (assets/icon/controller.svg,
+    // 760 x 544), scaled into the design space; the controls below sit at the same spots.
+    private const double S=0.66,OX=99.2,OY=65.6;
+    private static Point At(double x,double y)=>new(x*S+OX,y*S+OY);
+    private static Geometry Shape(string data,bool mirror=false)
+    {
+        var geometry=Geometry.Parse(data).Clone();
+        geometry.Transform=new MatrixTransform(mirror?-S:S,0,0,S,mirror?760*S+OX:OX,OY);
+        geometry.Freeze();return geometry;
+    }
+    private const string BumperBack="M228 30C226 22 218 17 206 17C178 17 150 26 130 44L128 60L228 44Z";
+    private const string Bumper="M246 48C244 34 236 27 222 27C184 27 142 42 112 68C102 76 98 88 100 100L140 100L246 60Z";
+    private static readonly Geometry[] Bumpers=[Shape(BumperBack),Shape(BumperBack,true),Shape(Bumper),Shape(Bumper,true)];
+    private static readonly Geometry Grips=Shape("M380 40L262 40C205 40 150 54 118 80C100 94 90 108 82 128C56 196 26 276 20 356C14 440 36 506 84 522C130 536 176 520 196 478C214 440 240 404 290 400L470 400C520 404 546 440 564 478C584 520 630 536 676 522C724 506 746 440 740 356C734 276 704 196 678 128C670 108 660 94 642 80C610 54 555 40 498 40Z");
+    private static readonly Geometry Face=Shape("M380 40L262 40C205 40 150 54 118 80C108 88 100 100 98 116C94 150 100 190 118 236C150 310 196 368 236 394C242 398 250 400 262 400L498 400C510 400 518 398 524 394C564 368 610 310 642 236C660 190 666 150 662 116C660 100 652 88 642 80C610 54 555 40 498 40Z");
     private VirtualInputSnapshot frame;
 
     internal VirtualInputSnapshot Frame {get=>frame;set{if(frame==value)return;frame=value;InvalidateVisual();}}
@@ -68,43 +80,49 @@ public sealed class PadDiagram : FrameworkElement
         if(scale<=0)return;
         g.PushTransform(new TranslateTransform((ActualWidth-DesignWidth*scale)/2,(ActualHeight-DesignHeight*scale)/2));
         g.PushTransform(new ScaleTransform(scale,scale));
-        g.DrawGeometry(BodyFill,new Pen(BodyStroke,2),BodyGeometry);
+        var bumper=Track.Clone();bumper.Opacity=0.28;
+        foreach(var shape in Bumpers)g.DrawGeometry(bumper,null,shape);
+        var grip=Track.Clone();grip.Opacity=0.16;
+        g.DrawGeometry(grip,new Pen(BodyStroke,1.5),Grips);
+        g.DrawGeometry(BodyFill,new Pen(BodyStroke,1.5),Face);
 
         var pad=frame.Fresh?frame.Pad:default;
         bool On(PadButtons b)=>pad.Buttons.HasFlag(b);
-        Trigger(g,new(137,12,112,32),"LT",pad.LT);
-        Trigger(g,new(451,12,112,32),"RT",pad.RT);
-        Key(g,new(126,56,134,34),"LB",On(PadButtons.LB),14,true);
-        Key(g,new(440,56,134,34),"RB",On(PadButtons.RB),14,true);
-        Stick(g,new(188,157),pad.LX,pad.LY,"LS / L3",On(PadButtons.L3));
-        Stick(g,new(441,244),pad.RX,pad.RY,"RS / R3",On(PadButtons.R3));
+        Trigger(g,new(150,14,112,30),"LT",pad.LT);
+        Trigger(g,new(438,14,112,30),"RT",pad.RT);
+        Key(g,new(140,52,124,28),"LB",On(PadButtons.LB),14,true);
+        Key(g,new(436,52,124,28),"RB",On(PadButtons.RB),14,true);
+        Stick(g,At(192,180),pad.LX,pad.LY,"LS / L3",On(PadButtons.L3));
+        Stick(g,At(474,288),pad.RX,pad.RY,"RS / R3",On(PadButtons.R3));
 
-        const double dX=253,dY=236;
-        Key(g,new(dX-13,dY-40,26,26),"↑",On(PadButtons.Up),16,true);
-        Key(g,new(dX-13,dY+14,26,26),"↓",On(PadButtons.Down),16,true);
-        Key(g,new(dX-40,dY-13,26,26),"←",On(PadButtons.Left),16,true);
-        Key(g,new(dX+14,dY-13,26,26),"→",On(PadButtons.Right),16,true);
+        // Round D-pad disc with four direction keys.
+        var dpad=At(282,296);
+        g.DrawEllipse(KeyFill,new Pen(KeyStroke,1),dpad,40,40);
+        Key(g,new(dpad.X-11,dpad.Y-35,22,22),"↑",On(PadButtons.Up),14,true);
+        Key(g,new(dpad.X-11,dpad.Y+13,22,22),"↓",On(PadButtons.Down),14,true);
+        Key(g,new(dpad.X-35,dpad.Y-11,22,22),"←",On(PadButtons.Left),14,true);
+        Key(g,new(dpad.X+13,dpad.Y-11,22,22),"→",On(PadButtons.Right),14,true);
 
-        Key(g,new(512,177,36,36),"A",On(PadButtons.A),18,true,round:true);
-        Key(g,new(548,141,36,36),"B",On(PadButtons.B),18,true,round:true);
-        Key(g,new(476,141,36,36),"X",On(PadButtons.X),18,true,round:true);
-        Key(g,new(512,105,36,36),"Y",On(PadButtons.Y),18,true,round:true);
-        Key(g,new(320,110,60,30),"Guide",On(PadButtons.Guide),12,false);
-        Key(g,new(296,168,46,30),"View",On(PadButtons.View),12,false);
-        Key(g,new(358,168,46,30),"Menu",On(PadButtons.Menu),12,false);
-        Key(g,new(320,216,60,30),"Share",On(PadButtons.Share),12,false);
+        Round(g,At(568,226),"A",On(PadButtons.A));
+        Round(g,At(616,178),"B",On(PadButtons.B));
+        Round(g,At(520,178),"X",On(PadButtons.X));
+        Round(g,At(568,130),"Y",On(PadButtons.Y));
+        var guide=At(380,136);Key(g,new(guide.X-22,guide.Y-13,44,26),"Guide",On(PadButtons.Guide),11,false,round:true);
+        var view=At(294,116);Key(g,new(view.X-21,view.Y-11,42,22),"View",On(PadButtons.View),11,false,round:true);
+        var menu=At(466,116);Key(g,new(menu.X-21,menu.Y-11,42,22),"Menu",On(PadButtons.Menu),11,false,round:true);
+        var share=At(380,194);Key(g,new(share.X-24,share.Y-11,48,22),"Share",On(PadButtons.Share),11,false,round:true);
 
-        Text(g,Labels.Extras,new(140,326,420,22),12,false,Muted);
-        Key(g,new(176,352,76,32),"L4",On(PadButtons.L4),14,true);
-        Key(g,new(265,352,76,32),"L5",On(PadButtons.L5),14,true);
-        Key(g,new(359,352,76,32),"R5",On(PadButtons.R5),14,true);
-        Key(g,new(448,352,76,32),"R4",On(PadButtons.R4),14,true);
+        Text(g,Labels.Extras,new(140,334,420,20),12,false,Muted);
+        Key(g,new(214,356,62,28),"L4",On(PadButtons.L4),14,true);
+        Key(g,new(282,356,62,28),"L5",On(PadButtons.L5),14,true);
+        Key(g,new(356,356,62,28),"R5",On(PadButtons.R5),14,true);
+        Key(g,new(424,356,62,28),"R4",On(PadButtons.R4),14,true);
 
         var motion=frame.Fresh?frame.Motion:default;
-        Text(g,Labels.Gyro,new(140,394,420,20),12,false,Muted);
-        Gyro(g,new(34,417,190,30),"X",motion.GX);
-        Gyro(g,new(255,417,190,30),"Y",motion.GY);
-        Gyro(g,new(476,417,190,30),"Z",motion.GZ);
+        Text(g,Labels.Gyro,new(140,410,420,20),12,false,Muted);
+        Gyro(g,new(34,432,190,30),"X",motion.GX);
+        Gyro(g,new(255,432,190,30),"Y",motion.GY);
+        Gyro(g,new(476,432,190,30),"Z",motion.GZ);
         g.Pop();g.Pop();
     }
 
@@ -114,6 +132,7 @@ public sealed class PadDiagram : FrameworkElement
         g.DrawRoundedRectangle(down?Accent:KeyFill,new Pen(down?Accent:KeyStroke,1),box,radius,radius);
         Text(g,title,box,size,bold,down?OnAccent:Ink);
     }
+    private void Round(DrawingContext g,Point center,string title,bool down)=>Key(g,new(center.X-16,center.Y-16,32,32),title,down,16,true,round:true);
     private void Trigger(DrawingContext g,Rect box,string name,ushort raw)
     {
         double amount=VirtualPadState.Trigger(raw);
@@ -128,14 +147,14 @@ public sealed class PadDiagram : FrameworkElement
     private void Stick(DrawingContext g,Point center,short x,short y,string name,bool click)
     {
         var ring=click?Accent.Clone():KeyFill;if(click)ring.Opacity=0.25;
-        g.DrawEllipse(ring,new Pen(click?Accent:KeyStroke,click?2.5:1.2),center,40,40);
+        g.DrawEllipse(ring,new Pen(click?Accent:KeyStroke,click?2.5:1.2),center,32,32);
         var cross=new Pen(BodyStroke,1);
-        g.DrawLine(cross,new(center.X-32,center.Y),new(center.X+32,center.Y));
-        g.DrawLine(cross,new(center.X,center.Y-32),new(center.X,center.Y+32));
-        var point=new Point(center.X+VirtualPadState.Axis(x)*27,center.Y-VirtualPadState.Axis(y)*27);
+        g.DrawLine(cross,new(center.X-25,center.Y),new(center.X+25,center.Y));
+        g.DrawLine(cross,new(center.X,center.Y-25),new(center.X,center.Y+25));
+        var point=new Point(center.X+VirtualPadState.Axis(x)*21,center.Y-VirtualPadState.Axis(y)*21);
         g.DrawLine(new Pen(Accent,2),center,point);
-        g.DrawEllipse(Accent,null,point,8,8);
-        Text(g,name,new(center.X-45,center.Y+42,90,20),12,false,Muted);
+        g.DrawEllipse(Accent,null,point,7,7);
+        Text(g,name,new(center.X-45,center.Y+34,90,18),11,false,Muted);
     }
     private void Gyro(DrawingContext g,Rect box,string axis,short raw)
     {
@@ -153,17 +172,5 @@ public sealed class PadDiagram : FrameworkElement
         var formatted=new FormattedText(text,CultureInfo.CurrentUICulture,System.Windows.FlowDirection.LeftToRight,typeface,size,brush,VisualTreeHelper.GetDpi(this).PixelsPerDip)
             {MaxTextWidth=Math.Max(1,box.Width),MaxLineCount=1,Trimming=TextTrimming.CharacterEllipsis,TextAlignment=TextAlignment.Center};
         g.DrawText(formatted,new(box.X,box.Y+(box.Height-formatted.Height)/2));
-    }
-    // Same closed cardinal spline as the earlier GDI+ drawing (AddClosedCurve with this tension).
-    private static Geometry ClosedCurve(Point[] p,double tension)
-    {
-        var figure=new PathFigure{StartPoint=p[0],IsClosed=true,IsFilled=true};
-        int n=p.Length;
-        for(int i=0;i<n;i++) {
-            Point p0=p[(i-1+n)%n],p1=p[i],p2=p[(i+1)%n],p3=p[(i+2)%n];
-            var c1=p1+(p2-p0)*(tension/3);var c2=p2-(p3-p1)*(tension/3);
-            figure.Segments.Add(new BezierSegment(c1,c2,p2,true));
-        }
-        var geometry=new PathGeometry([figure]);geometry.Freeze();return geometry;
     }
 }
