@@ -28,6 +28,39 @@ namespace GameInput {
 
 
 //
+//  GDK Compatibility
+//
+
+using Gi_GetFileVersionInfoSizeWFn = DWORD (WINAPI*)(
+    _In_ LPCWSTR lptstrFilename,
+    _Out_opt_ LPDWORD lpdwHandle);
+
+using Gi_GetFileVersionInfoWFn = BOOL (WINAPI*)(
+    _In_ LPCWSTR lptstrFilename,
+    _Reserved_ DWORD dwHandle,
+    _In_ DWORD dwLen,
+    _Out_writes_bytes_(dwLen) LPVOID lpData);
+
+using Gi_VerQueryValueWFn = BOOL (WINAPI*)(
+    _In_ LPCVOID pBlock,
+    _In_ LPCWSTR lpSubBlock,
+    _Outptr_result_buffer_(_Inexpressible_("buffer can be PWSTR or DWORD*")) LPVOID* lplpBuffer,
+    _Out_ PUINT puLen);
+
+using Gi_RegGetValueWFn = LSTATUS (WINAPI*)(
+    _In_ HKEY hkey,
+    _In_opt_ LPCWSTR lpSubKey,
+    _In_opt_ LPCWSTR lpValue,
+    _In_ DWORD dwFlags,
+    _Out_opt_ LPDWORD pdwType,
+    _Out_writes_bytes_to_opt_(*pcbData, *pcbData) PVOID pvData,
+    _Inout_opt_ LPDWORD pcbData);
+
+static constexpr DWORD GI_RRF_RT_REG_SZ = 0x00000002;
+static constexpr DWORD GI_RRF_SUBKEY_WOW6432KEY = 0x00020000;
+
+
+//
 //  Constants
 //
 
@@ -40,10 +73,7 @@ static const IID IID_IGameInput_v0 = {0x11be2a7e, 0x4254, 0x445a, {0x9c, 0x09, 0
 
 static HMODULE g_gameInputDll = nullptr;
 static HMODULE g_advapi32Dll = nullptr;
-static HMODULE g_ntdllDll = nullptr;
 static HMODULE g_versionDll = nullptr;
-
-static uint32_t g_productType = PRODUCT_UNDEFINED;
 
 
 //
@@ -60,15 +90,6 @@ static uint32_t g_productType = PRODUCT_UNDEFINED;
 #define RETURN_IF_WIN32_BOOL_FALSE(condition) { if (condition == FALSE) { RETURN_WIN32(GetLastError()); } }
 #define RETURN_LAST_ERROR_IF(condition) { bool _condition = (condition); if(_condition) { RETURN_WIN32(GetLastError()); } }
 #define RETURN_LAST_ERROR_IF_NULL(ptr) RETURN_LAST_ERROR_IF((ptr) == NULL)
-
-#define RETURN_NTSTATUS(status) { NTSTATUS _value = (status); return NT_SUCCESS(_value) ? S_OK : (HRESULT)((_value) | FACILITY_NT_BIT); }
-#define RETURN_IF_NTSTATUS_FAILED(status) { NTSTATUS _status = (status); if (!NT_SUCCESS(_status)) { RETURN_NTSTATUS(_status); } }
-
-#define FAIL_FAST_HR(hr) { __fastfail(hr); }
-#define FAIL_FAST() FAIL_FAST_HR(E_UNEXPECTED)
-#define FAIL_FAST_IF(condition) { if (condition) { FAIL_FAST_HR(E_UNEXPECTED); } }
-#define FAIL_FAST_IF_FAILED(x) { HRESULT _hr = (x); if (FAILED(_hr)) { FAIL_FAST_HR(_hr); } }
-#define FAIL_FAST_IF_WIN32_BOOL_FALSE(condition) { if (condition == FALSE) { FAIL_FAST_HR(HRESULT_FROM_WIN32(GetLastError())); } }
 
 
 //
@@ -207,11 +228,6 @@ public:
         return m_string;
     }
 
-    const T& GetFront() const noexcept
-    {
-        return m_string[0];
-    }
-
     const T& GetBack() const noexcept
     {
         return m_string[m_string.GetCount() - 1];
@@ -222,7 +238,6 @@ private:
 };
 
 using WString = String<wchar_t>;
-using AString = String<char>;
 
 
 //
@@ -264,7 +279,7 @@ static HRESULT LoadSystemModuleProc(
 static HRESULT GetSystemDirectory(
     _Inout_ WString* systemDir) noexcept
 {
-    uint32_t length = ::GetSystemDirectory(nullptr, 0);
+    uint32_t length = ::GetSystemDirectoryW(nullptr, 0);
     RETURN_LAST_ERROR_IF(length == 0);
     RETURN_IF_FAILED(systemDir->Resize(length));
 
@@ -322,9 +337,17 @@ static HRESULT GetRedistDirectory(
     _Inout_ WString* redistDir) noexcept
 {
     constexpr const wchar_t* RedistDirRegPath = L"SOFTWARE\\Microsoft\\GameInput";
-    constexpr const wchar_t* RedistDirValueName = L"RedistDir";
 
-    decltype(RegGetValueW)* regGetValue = nullptr;
+#if defined(_M_IX86)
+    // RedistDir names the 64-bit folder and cannot be repurposed - copies of this file
+    // are statically linked into shipped titles. RedistDirX86 is additive instead, so
+    // an installer predating it simply fails the lookup and the caller moves on.
+    constexpr const wchar_t* RedistDirValueName = L"RedistDirX86";
+#else
+    constexpr const wchar_t* RedistDirValueName = L"RedistDir";
+#endif
+
+    Gi_RegGetValueWFn regGetValue = nullptr;
     RETURN_IF_FAILED(LoadSystemModuleProc(
         &g_advapi32Dll,
         L"advapi32.dll",
@@ -336,7 +359,7 @@ static HRESULT GetRedistDirectory(
         HKEY_LOCAL_MACHINE,
         RedistDirRegPath,
         RedistDirValueName,
-        RRF_RT_REG_SZ | RRF_SUBKEY_WOW6432KEY,
+        GI_RRF_RT_REG_SZ | GI_RRF_SUBKEY_WOW6432KEY,
         nullptr,
         nullptr,
         &cbSize)));
@@ -347,7 +370,7 @@ static HRESULT GetRedistDirectory(
         HKEY_LOCAL_MACHINE,
         RedistDirRegPath,
         RedistDirValueName,
-        RRF_RT_REG_SZ | RRF_SUBKEY_WOW6432KEY,
+        GI_RRF_RT_REG_SZ | GI_RRF_SUBKEY_WOW6432KEY,
         nullptr,
         *redistDir,
         &cbSize)));
@@ -363,21 +386,21 @@ static HRESULT GetFileVersion(
 {
     *version = 0;
 
-    decltype(GetFileVersionInfoSizeW)* getFileVersionInfoSize = nullptr;
+    Gi_GetFileVersionInfoSizeWFn getFileVersionInfoSize = nullptr;
     RETURN_IF_FAILED(LoadSystemModuleProc(
         &g_versionDll,
         L"version.dll",
         "GetFileVersionInfoSizeW",
         &getFileVersionInfoSize));
 
-    decltype(GetFileVersionInfoW)* getFileVersionInfo = nullptr;
+    Gi_GetFileVersionInfoWFn getFileVersionInfo = nullptr;
     RETURN_IF_FAILED(LoadSystemModuleProc(
         &g_versionDll,
         L"version.dll",
         "GetFileVersionInfoW",
         &getFileVersionInfo));
 
-    decltype(VerQueryValueW)* verQueryValue = nullptr;
+    Gi_VerQueryValueWFn verQueryValue = nullptr;
     RETURN_IF_FAILED(LoadSystemModuleProc(
         &g_versionDll,
         L"version.dll",
@@ -496,23 +519,43 @@ static HRESULT LoadGameInputDll(
         SUCCEEDED(PathJoin(systemDir, L"GameInput.dll", &inboxPath)) &&
         GetFileInfo(inboxPath, &inboxVersion);
 
+    // GameInputRedist.dll can be found in System32 and Program Files;
+    // check both locations for improved compatibility.
+
+    WString redistDir;
     WString redistPath;
     uint64_t redistVersion = 0;
+
+#if defined(_M_IX86)
+    // Only the 64-bit redist is ever deployed to the system directory, and copies of it
+    // exist in SysWOW64, which is where a 32-bit process resolves that directory. Probe
+    // the architecture-specific Program Files location first so a wrong-bitness file
+    // cannot mask it and leave the loader with a module it is unable to load.
+
+    bool validRedist =
+        SUCCEEDED(GetRedistDirectory(&redistDir)) &&
+        SUCCEEDED(PathJoin(redistDir, L"GameInputRedist.dll", &redistPath)) &&
+        GetFileInfo(redistPath, &redistVersion);
+
+    if (!validRedist)
+    {
+        validRedist =
+            SUCCEEDED(PathJoin(systemDir, L"GameInputRedist.dll", &redistPath)) &&
+            GetFileInfo(redistPath, &redistVersion);
+    }
+#else
     bool validRedist =
         SUCCEEDED(PathJoin(systemDir, L"GameInputRedist.dll", &redistPath)) &&
         GetFileInfo(redistPath, &redistVersion);
 
     if (!validRedist)
     {
-        // GameInputRedist.dll can be found in System32 and Program Files;
-        // check both locations for improved compatibility.
-
-        WString redistDir;
         validRedist =
             SUCCEEDED(GetRedistDirectory(&redistDir)) &&
             SUCCEEDED(PathJoin(redistDir, L"GameInputRedist.dll", &redistPath)) &&
             GetFileInfo(redistPath, &redistVersion);
     }
+#endif
 
     WString appDir;
     WString sideloadedPath;
@@ -563,7 +606,7 @@ static HRESULT GameInputCreateWithVersion(
         RETURN_IF_FAILED(LoadGameInputDll(&g_gameInputDll));
     }
 
-    using GameInputInitializeFn = HRESULT (*)(
+    using GameInputInitializeFn = HRESULT (STDAPICALLTYPE*)(
         _In_ REFIID riid,
         _COM_Outptr_ LPVOID* ppv);
 
@@ -579,7 +622,7 @@ static HRESULT GameInputCreateWithVersion(
         // did not find it via above query, we must be running an old version of GameInput
         // which only supports the v0 API. Don't attempt to use it for newer API versions.
 
-        using GameInputCreateFn = HRESULT (*)(
+        using GameInputCreateFn = HRESULT (STDAPICALLTYPE*)(
             _COM_Outptr_ LPVOID* ppv);
 
         GameInputCreateFn gameInputCreate = nullptr;

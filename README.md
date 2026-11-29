@@ -45,7 +45,7 @@ The interface is in **English**, **Polish** or **Dutch**, following the Windows 
 
 ## What setup installs
 
-The app goes into `C:\Program Files\G7 InputBridge`; settings and diagnostics are in `%PROGRAMDATA%\G7InputBridge`. The `G7InputBridge` service runs as **LocalSystem**; local users may only query, start, stop, pause and set vibration. Setup includes **HidHide** and the **usbip-win2** virtual USB backend (via HIDMaestro). While active, only the receiver's legacy XInput/HID children are hidden from games; the bridge removes its own rule when it stops. It never flashes firmware or rewrites controller profiles. The only network access is the update check against GitHub.
+The app goes into `C:\Program Files\G7 InputBridge`; settings and diagnostics are in `%PROGRAMDATA%\G7InputBridge`. The `G7InputBridge` service runs as **LocalSystem**; local users may only query, start, stop, pause and set vibration. Setup includes **HidHide**, the **Microsoft GameInput** runtime (installed only when the PC has none) and the **usbip-win2** virtual USB backend (via HIDMaestro). While active, only the receiver's legacy XInput/HID children are hidden from games; the bridge removes its own rule when it stops. It never flashes firmware or rewrites controller profiles. The only network access is the update check against GitHub.
 
 **Uninstall:** Windows Settings → Apps → Installed apps → G7 InputBridge. Shared HidHide/USB drivers stay installed because other applications may use them.
 

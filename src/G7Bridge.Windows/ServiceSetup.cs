@@ -64,6 +64,25 @@ internal static class ServiceSetup
             if (setup.ExitCode is not 0 and not 3010) throw new IOException("HidHide installer exit code: " + setup.ExitCode);
             restartRequired = setup.ExitCode == 3010;
         }
+        // The app's side-by-side GameInputRedist.dll needs the GameInput redistributable service.
+        // Install it only when the PC has none: upgrading a running one makes Microsoft's MSI wait
+        // for GameInputRedistService to stop, which can hang until Windows restarts.
+        if (InstalledGameInput() is null)
+        {
+            string msi = Path.Combine(InstallDirectory, "drivers", "GameInputRedist-4.1.315.msi");
+            using (var file = File.OpenRead(msi))
+                if (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file)) != "56DEF8990942132E8C966D47241FD81CA5E20A7A5FAEC46993595F0ED85B39DD")
+                    throw new IOException("GameInput does not match the pinned signed release.");
+            var start = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe")) { UseShellExecute=false, CreateNoWindow=true };
+            foreach (string argument in new[] { "/i", msi, "/qn", "/norestart" }) start.ArgumentList.Add(argument);
+            using var redist = Process.Start(start) ?? throw new IOException("Could not start the GameInput installer.");
+            // Never let setup hang without an answer: after 5 minutes report it instead.
+            using (var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5)))
+                try { await redist.WaitForExitAsync(timeout.Token); }
+                catch (OperationCanceledException) { throw new IOException("The Microsoft GameInput installer did not finish within 5 minutes. Restart Windows, then run this setup again."); }
+            if (redist.ExitCode is not 0 and not 3010) throw new IOException("GameInput installer exit code: " + redist.ExitCode);
+            restartRequired |= redist.ExitCode == 3010;
+        }
         // The signed USB/IP backend, never HIDMaestro's UMDF/certificate installer.
         HIDMaestro.HMContext.InstallUsbipBackend();
         restartRequired |= !new Nefarius.Drivers.HidHide.HidHideControlService().IsOperational;
@@ -107,6 +126,21 @@ internal static class ServiceSetup
         if (existed) await Sc("delete", ServiceFiles.Name);
         // Shared drivers and user diagnostics stay; Inno removes its own installed files.
         if (File.Exists(ServiceFiles.StatusPath)) File.Delete(ServiceFiles.StatusPath);
+    }
+
+    // The "Microsoft GameInput" redistributable as Windows lists it in Installed apps (newest entry).
+    private static Version? InstalledGameInput()
+    {
+        using var uninstall = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
+        if (uninstall is null) return null;
+        Version? best = null;
+        foreach (string name in uninstall.GetSubKeyNames())
+        {
+            using var entry = uninstall.OpenSubKey(name);
+            if (entry?.GetValue("DisplayName") as string != "Microsoft GameInput") continue;
+            if (Version.TryParse(entry.GetValue("DisplayVersion") as string, out var version) && (best is null || version > best)) best = version;
+        }
+        return best is null ? null : new Version(best.Major, best.Minor, Math.Max(best.Build, 0));
     }
 
     private static bool OwnServiceExists()

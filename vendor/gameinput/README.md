@@ -24,7 +24,56 @@ GameInput is a next-generation input API that exposes input devices of all kinds
 
     GameInput was designed with ease of use as a top priority. Most common input tasks can be implemented with just a few lines of code.
 
+## Companion helpers
+
+* [DualSense helper](companion/DualSense/README.md) — header-only helper for sending raw DualSense output reports through GameInput.
+
 ## Version History
+
+### Version 4.1
+
+*   Added `IGameInputAutomation` for injecting synthetic gamepad, keyboard, and mouse input in automated tests.
+*   Added opt-in text logging to a file or the debugger.
+*   Added touchpad button label for PlayStation&#174;5 DualSense&#174; and DualSense Edge&#174; controllers.
+*   Added support for Steam&#174; Controller over USB, Bluetooth, and wireless dongle.
+*   Added support for HID devices on WINE 11 and later.
+*   Added LSB/RSB button support for arcade sticks on Xbox.
+*   Fixed wired Nintendo&#174; Switch Pro&#174; controllers producing no input.
+*   Fixed crashes on systems with the "USB Vibration" force feedback driver (`EZFRD64.dll`) installed.
+*   Fixed Bluetooth controllers sometimes reporting motion sensors and lighting as separate devices.
+*   Fixed vendor-defined HID collections being reported as separate devices.
+*   Fixed devices being missed when many devices connect at once.
+*   Fixed incorrect axis values for HID devices with inverted or 32-bit logical ranges.
+*   Fixed `revisionNumber` being parsed as decimal instead of hexadecimal.
+*   Fixed `C:\WRPxxxx.tmp` files being left behind by the redistributable installer.
+*   Stability and performance improvements.
+
+"PlayStation" is a registered trademark or trademark of Sony Interactive Entertainment Inc.
+
+"DualSense" and "DualSense Edge" are registered trademarks or trademarks of Sony Interactive Entertainment Inc.
+
+"Steam" is a registered trademark or trademark of Valve Corporation.
+
+"Switch Pro" is a registered trademark or trademark of Nintendo of America Inc.
+
+### Version 4.0
+
+*   Added support for device lighting.
+*   Added support for touch devices.
+*   Added support for Nintendo&#174; Switch Pro&#174; controllers.
+*   Added support for viewing device XInput indices (where applicable).
+*   Added new labels for axes, primary and secondary fire, and paddle label fields.
+*   Added LSB/RSB button flags and corresponding labels to GameInputArcadeStickInfo.
+*   Added side-by-side binaries for Windows and Xbox to the NuGet package.
+*   Grouped various IGameInputDevice callbacks into a single event notification.
+*   Replaced GameInputDeviceInfo and related structures with getters on IGameInputDevice.
+*   Added limited support for x86 architecture.
+*   Improved support for devices in remote access applications.
+*   Improved support for rumble on HID devices.
+*   Stability and performance improvements.
+*   Increased API version to 4.
+
+"Switch Pro" is a registered trademark or trademark of Nintendo of America Inc.
 
 ### Version 3.5
 

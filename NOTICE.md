@@ -4,7 +4,7 @@ The [MIT licence](LICENSE) covers G7 InputBridge's own source code. It does not 
 
 ## Microsoft GameInput Redistributable
 
-`vendor/GameInputRedist.dll` and `vendor/drivers/GameInputRedist-3.5.278.msi` are supplied subject to the complete, unmodified [Microsoft GameInput Redistributable terms](vendor/licenses/GameInput-LICENSE.txt). In an installed package, these terms are available as `licenses/GameInput-LICENSE.txt`.
+`vendor/GameInputRedist.dll` and `vendor/drivers/GameInputRedist-4.1.315.msi` are supplied subject to the complete, unmodified [Microsoft GameInput Redistributable terms](vendor/licenses/GameInput-LICENSE.txt). In an installed package, these terms are available as `licenses/GameInput-LICENSE.txt`.
 
 By installing, using or redistributing these Microsoft components, you agree to those Microsoft terms. These conditions apply to the bundled components obtained from this repository or its source archives as well as through the installer. If you do not agree, do not install, use or redistribute those components. The Windows installer presents the full terms for acceptance before installation.
 
