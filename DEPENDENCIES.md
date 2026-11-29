@@ -6,13 +6,15 @@ G7 InputBridge source is MIT licensed. Third-party components retain the license
 | --- | --- | --- |
 | HIDMaestro.Core | 2.0.2 | [Official release](https://github.com/hifihedgehog/HIDMaestro/releases/tag/v2.0.2), MIT |
 | HidHide driver | 1.5.230.0 | [Official signed x64 installer](https://github.com/nefarius/HidHide/releases/tag/v1.5.230.0), MIT |
-| Nefarius.Drivers.HidHide | 3.4.0 | NuGet, MIT |
-| Nefarius.Utilities.DeviceManagement | 5.2.0 | NuGet, MIT |
-| Nefarius.Vicius.Abstractions | 1.4.1 | NuGet, MIT; no online update service is used |
+| Nefarius.Drivers.HidHide | 3.5.1 | NuGet, MIT |
+| Nefarius.Utilities.DeviceManagement | 6.2.0 | NuGet, MIT |
+| Nefarius.Vicius.Abstractions | 1.8.1 | NuGet, MIT; no online update service is used |
+| Newtonsoft.Json | 13.0.3 | NuGet, MIT; used by the HidHide library |
+| NJsonSchema.Annotations | 11.6.1 | NuGet, MIT; used by the HidHide library |
 | usbip-win2 | 0.9.8.1 | Bundled, unmodified upstream transport inside HIDMaestro; BSD-2-Clause, see HIDMaestro third-party notices |
 | Microsoft GameInput | 3.5.278 | [Official NuGet package](https://www.nuget.org/packages/Microsoft.GameInput/3.5.278), supplied Microsoft license and notices |
-| .NET / ServiceController | 10 / 10.0.0 | Microsoft/.NET, MIT; self-contained runtime included in setup |
-| Microsoft.Extensions abstractions | 10.0.8 | Microsoft/.NET, MIT |
+| .NET / ServiceController | 10.0.15 (LTS) / 10.0.15 | Microsoft/.NET, MIT; self-contained runtime included in setup |
+| Microsoft.Extensions abstractions | 8.0.0 | Microsoft/.NET, MIT; used by the HidHide library |
 | Inno Setup (build tool) | 6.7.3 | [Official release](https://github.com/jrsoftware/issrc/releases/tag/is-6_7_3), Inno Setup license |
 
 ## Pinned binaries

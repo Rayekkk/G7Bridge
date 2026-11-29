@@ -33,7 +33,7 @@
     <None Include="../../vendor/GameInputRedist.dll" Link="GameInputRedist.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Nefarius.Drivers.HidHide" Version="3.4.0" />
-    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0" />
+    <PackageReference Include="Nefarius.Drivers.HidHide" Version="3.5.1" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.15" />
   </ItemGroup>
 </Project>
