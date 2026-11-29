@@ -7,6 +7,9 @@
 #include <vector>
 
 namespace G7Native {
+// GIP session identities after the GameSir handshake: 106B on the original dongle,
+// 1004 on a receiver observed on 2026-11-29 (experimental).
+constexpr bool IsSessionProduct(uint16_t product) {return product==0x106B || product==0x1004;}
 struct GipUsbDevice {std::wstring instance,location;};
 inline std::vector<GipUsbDevice> ListGipDevices() {
     constexpr ULONG flags=CM_GETIDLIST_FILTER_ENUMERATOR|CM_GETIDLIST_FILTER_PRESENT;
@@ -23,8 +26,8 @@ inline std::vector<GipUsbDevice> ListGipDevices() {
     }
     std::vector<GipUsbDevice> result;
     for(const wchar_t* id=ids.data();*id;id+=wcslen(id)+1) {
-        constexpr wchar_t prefix[]=L"USB\\VID_3537&PID_106B\\";
-        if(_wcsnicmp(id,prefix,wcslen(prefix))!=0)continue;
+        constexpr wchar_t prefix[]=L"USB\\VID_3537&PID_106B\\",alternate[]=L"USB\\VID_3537&PID_1004\\";
+        if(_wcsnicmp(id,prefix,wcslen(prefix))!=0 && _wcsnicmp(id,alternate,wcslen(alternate))!=0)continue;
         DEVINST node{};if(CM_Locate_DevNodeW(&node,const_cast<wchar_t*>(id),CM_LOCATE_DEVNODE_NORMAL)!=CR_SUCCESS)continue;
         ULONG state{},problem{};
         if(CM_Get_DevNode_Status(&state,&problem,node,0)!=CR_SUCCESS || !(state&DN_STARTED) || problem)continue;

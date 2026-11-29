@@ -88,7 +88,7 @@ internal sealed class PhysicalHideLease : IDisposable
     }
     private PhysicalHideLease(string instance,string[] instances)
     {
-        if(!PhysicalHidePolicy.IsSelectedModel(instance))throw new IOException("No unique GameSir 106B device instance to hide: "+instance);
+        if(!PhysicalHidePolicy.IsSelectedModel(instance))throw new IOException("No unique GameSir session device instance to hide: "+instance);
         if(File.Exists(JournalPath))throw new IOException("A previous hiding rule must be recovered first.");
         var blocked=api.BlockedInstanceIds.ToArray();bool active=api.IsActive;
         if(!PhysicalHidePolicy.CanActivate(active,api.IsAppListInverted,blocked,instance,instances))throw new IOException("HidHide has inactive rules for other devices; those rules will not be activated.");

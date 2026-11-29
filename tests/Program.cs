@@ -31,6 +31,13 @@ var tests = new (string Name, Action Body)[] {
         // Recorded by Windows on the development PC in the 100A window of 2026-09-28 18:32:53-18:33:02, controller on.
         True(ReceiverPresence.HasController([@"USB\VID_3537&PID_100A&MI_00\8&31B07931&0&0000",@"USB\VID_3537&PID_100A&IG_02\9&5F23AA5&0&02",@"HID\VID_3537&PID_100A&IG_02\A&2EE197D2&0&0000"]));
     }),
+    ("The 1004 GIP identity of a later receiver is a session receiver like 106B",()=>{
+        // Observed on a G7 Pro receiver on 2026-11-29 after the GameSir handshake.
+        const string id=@"USB\VID_3537&PID_1004\0000959372F72EC3";
+        True(ReceiverPresence.IsReceiverRoot(id));True(ReceiverPresence.IsSessionRoot(id));
+        True(PhysicalHidePolicy.IsSelectedModel(id));True(G7DeviceCatalog.IsSessionIdentity(0x3537,0x1004));
+        True(!PhysicalHidePolicy.IsSelectedModel(@"USB\VID_3537&PID_10040\X"));
+    }),
     ("Only the 106B session receiver has hideable paired controller children",()=>{
         True(ReceiverPresence.IsSessionRoot(@"USB\VID_3537&PID_106B\0000DF3F3CCA6347"));
         True(!ReceiverPresence.IsSessionRoot(@"USB\VID_3537&PID_100A\00CC848C41"));
@@ -419,7 +426,7 @@ var tests = new (string Name, Action Body)[] {
     ("Observed 106B identity can be enumerated and starts session heartbeats", () => {
         True(G7DeviceCatalog.IsSupported(0x3537,0x106B));True(G7DeviceCatalog.IsSessionIdentity(0x3537,0x106B));
         True(!G7DeviceCatalog.IsSessionIdentity(0x3537,0x100A));
-        True(!G7DeviceCatalog.IsSupported(0x1234,0x106B));True(!G7DeviceCatalog.IsSupported(0x3537,0x1004));
+        True(!G7DeviceCatalog.IsSupported(0x1234,0x106B));True(!G7DeviceCatalog.IsSupported(0x3537,0x1005));
     }),
     ("Observed 106B controller interface is accepted while its audio interface is rejected", () => {
         True(UsbInterfacePolicy.SupportsG7(new(0,0,0xFF,0x47,0xD0,[new(0x02,3,64,4),new(0x82,3,64,2)])));
@@ -449,7 +456,7 @@ var tests = new (string Name, Action Body)[] {
         True(G7SessionSetup.FindTransitionTarget("7:4",devices) is null);
         var candidate=new UsbDeviceIdentity("7:4",0x3537,0x106B);
         Equal<UsbDeviceIdentity?>(candidate,G7SessionSetup.FindTransitionTarget("7:4",[..devices,candidate]));
-        True(G7SessionSetup.FindTransitionTarget("7:4",[new("7:4",0x3537,0x1004)]) is null);
+        True(G7SessionSetup.FindTransitionTarget("7:4",[new("7:4",0x3537,0x1005)]) is null);
         Throws(()=>G7SessionSetup.FindTransitionTarget("7:address-4",devices));
         True(G7SessionSetup.FindTransitionTarget("7:4",[candidate,new("7:4",0x3537,0x106B)]) is null);
     }),

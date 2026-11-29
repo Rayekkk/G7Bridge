@@ -236,7 +236,7 @@ internal sealed class BridgeSession : IAsyncDisposable
                 return(opened,device);
             } catch {opened?.Dispose();throw;}
         }
-        throw new IOException("No supported 106B identity appeared on the same USB port within 15 seconds. Last seen: "+lastSeen+". No automatic retry. Save diagnostics.");
+        throw new IOException("No supported GIP session identity (106B/1004) appeared on the same USB port within 15 seconds. Last seen: "+lastSeen+". No automatic retry. Save diagnostics.");
     }
 
     private IControllerTransport Open(ControllerDevice device)=>device.Transport switch {

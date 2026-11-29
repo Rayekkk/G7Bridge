@@ -164,7 +164,7 @@ internal sealed class ControllerService : ServiceBase
                     // GameInput may still be starting right after sign-in, so an enumeration
                     // error gets the same grace period as a controller it does not report yet.
                     ControllerDevice[] devices;
-                    try {devices=GameInputTransport.Enumerate().Where(d=>d.ProductId is 0x100A or 0x106B && d.PhysicalKey==receivers[0].Location).ToArray();}
+                    try {devices=GameInputTransport.Enumerate().Where(d=>G7DeviceCatalog.IsSupported(G7DeviceCatalog.Vendor,d.ProductId) && d.PhysicalKey==receivers[0].Location).ToArray();}
                     catch(Exception) {Ended(gate.NotReported(Environment.TickCount64,hidingApplies));throw;}
                     if(devices.Length!=1) {
                         Ended(gate.NotReported(Environment.TickCount64,hidingApplies));

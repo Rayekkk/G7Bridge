@@ -52,7 +52,7 @@ struct Context {
 
 static bool Supported(const GameInputDeviceInfo* d) {
     return d && d->vendorId==0x3537 &&
-        (d->productId==0x100A || d->productId==0x106B || d->productId==0x109B || d->productId==0x109C) &&
+        (d->productId==0x100A || G7Native::IsSessionProduct(d->productId)) &&
         (d->deviceFamily==GameInputFamilyXboxOne || d->deviceFamily==GameInputFamilyXbox360);
 }
 static std::wstring Wide(const char* s) {
@@ -137,7 +137,9 @@ API HRESULT __cdecl g7_enumerate(G7Info* items,uint32_t capacity,uint32_t* count
         // child, because HidHide intentionally hides that child from games.
         auto direct=G7Native::ListGipDevices();
         if(!direct.empty()) {
-            std::erase_if(inventory.items,[](auto const& x){return x.product==0x106B;});
+            // The direct GIP item replaces every GameInput view of a session identity (106B or 1004),
+            // otherwise the service sees the same controller twice and waits forever.
+            std::erase_if(inventory.items,[](auto const& x){return G7Native::IsSessionProduct(x.product);});
             for(auto const& root:direct) {
                 if(root.instance.size()+4>=65 || root.location.size()>=512)continue;
                 G7Info item{};item.vendor=0x3537;item.product=0x106B;item.family=1;item.kinds=GameInputKindRawDeviceReport|GameInputKindGamepad;
@@ -194,7 +196,7 @@ API HRESULT __cdecl g7_open_v2(const wchar_t* idText,void** handle,G7Info* info,
 API void __cdecl g7_close(void* handle) noexcept {delete static_cast<Context*>(handle);}
 API HRESULT __cdecl g7_rumble(void* handle,uint16_t left,uint16_t right) noexcept {
     if(!handle)return E_INVALIDARG;auto& c=*static_cast<Context*>(handle);
-    if(c.product!=0x106B || !c.vendor)return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+    if(!G7Native::IsSessionProduct(c.product) || !c.vendor)return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
     return G7Native::SetVendorRumble(c.vendor,left/65535.0,right/65535.0);
 }
 API HRESULT __cdecl g7_device_instance(void* handle,wchar_t* instance,uint32_t capacity) noexcept {
@@ -232,7 +234,7 @@ API HRESULT __cdecl g7_prepare_vendor(void* handle) noexcept {
     const GameInputDeviceInfo* info{};HRESULT hr=c.device->GetDeviceInfo(&info);
     if(FAILED(hr))return c.vendorResult=hr;
     for(uint32_t i=0;i<info->outputReportCount;++i)if(info->outputReportInfo[i].id==0x0F)return S_FALSE;
-    if(info->vendorId!=0x3537 || info->productId!=0x106B || info->deviceFamily!=GameInputFamilyXboxOne)
+    if(info->vendorId!=0x3537 || !G7Native::IsSessionProduct(info->productId) || info->deviceFamily!=GameInputFamilyXboxOne)
         return c.vendorResult=HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
     return c.vendorResult=G7Native::OpenVendorChannel(c.api.Get(),c.device.Get(),c.vendor);
 }
