@@ -29,6 +29,11 @@ internal sealed class BridgeSession : IAsyncDisposable
     // Diagnostics: input rates and how much earlier Windows shows standard buttons than telemetry.
     private readonly ButtonRace race=new();
     private readonly GyroTurnMeter gyroMeter=new();
+    private readonly MotionDiagnostics motionDiagnostics=new();
+    // While the gyro diagnostics are armed: raw telemetry motion, written to gyro-trace.csv when disarmed.
+    private readonly System.Text.StringBuilder gyroTrace=new();
+    private int gyroTraceLines;
+    private long nextMotionReport;
     public event Action<string>? Log;
     // Vibration strength applied to the physical motors (0-100 %), set by the service.
     public volatile int RumblePercent=100;
@@ -195,6 +200,11 @@ internal sealed class BridgeSession : IAsyncDisposable
         if(G7Protocol.TryTelemetry(packet,out var t)) {
             latest=t;telemetryPackets++;lastTelemetryAt=now;race.Telemetry(t!.LowResolutionPad.Buttons,now);
             if(gyroMeter.Sample(t.GX,t.GY,t.GZ,t.AX,t.AY,t.AZ,now) is string turn)Log?.Invoke(turn);
+            if(gyroMeter.Armed) {
+                motionDiagnostics.Sample(t.GY,now);
+                if(gyroTraceLines++<20_000)gyroTrace.Append(now).Append(',').Append(t.GX).Append(',').Append(t.GY).Append(',').Append(t.GZ).Append(',').Append(t.AX).Append(',').Append(t.AY).Append(',').Append(t.AZ).Append('\n');
+                if(now>=nextMotionReport){if(nextMotionReport!=0)Log?.Invoke(motionDiagnostics.Summary());motionDiagnostics.Reset();nextMotionReport=now+10_000;}
+            }
         }
         else if(G7Protocol.TryGamepad(packet,out var gip))race.Gip(gip.Buttons,now);
         if(packets<=5)Log?.Invoke($"Received: {packet.Length} bytes, report {packet[0]:X2}.");
@@ -207,6 +217,11 @@ internal sealed class BridgeSession : IAsyncDisposable
         lock(sync) {
             if(code is ServiceCommands.GyroMeterOn or ServiceCommands.GyroMeterOff) {
                 gyroMeter.Armed=code==ServiceCommands.GyroMeterOn;
+                if(!gyroMeter.Armed && gyroTraceLines!=0) {
+                    try {File.WriteAllText(Path.Combine(ServiceFiles.DirectoryPath,"gyro-trace.csv"),"ms,gx,gy,gz,ax,ay,az\n"+gyroTrace);}
+                    catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {Log?.Invoke("Gyro trace not saved: "+ex.Message);}
+                }
+                gyroTrace.Clear();gyroTraceLines=0;
                 return gyroMeter.Armed?"Gyro turn measurement armed: keep the controller still, turn it, then keep it still for a second.":"Gyro turn measurement off.";
             }
             if(!padAvailable)return "Controller settings are not available yet; wait until input is active.";

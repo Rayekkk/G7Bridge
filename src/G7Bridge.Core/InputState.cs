@@ -173,3 +173,29 @@ public sealed class GyroTurnMeter
     private static double Angle(double[] p, double[] q) =>
         Math.Acos(Math.Clamp(p.Zip(q, (x, y) => x * y).Sum() / (Length(p) * Length(q)), -1, 1)) * 180 / Math.PI;
 }
+
+// Diagnostics for slow aiming: telemetry gaps (over 40 ms the gyro is sent as zero) and sudden
+// steps in the raw yaw reading while the controller turns slowly.
+public sealed class MotionDiagnostics
+{
+    public const int SlowCounts = 430, StepCounts = 100;   // about 30 and 7 degrees/second
+    private long last = -1, longest;
+    private int samples, over24, over40, slow, steps, largestStep;
+    private short previous;
+    public void Sample(short yaw, long now)
+    {
+        if (last >= 0) {
+            long gap = now - last; longest = Math.Max(longest, gap);
+            if (gap > 24) over24++;
+            if (gap > InputState.MotionFreshMilliseconds) over40++;
+            if (Math.Abs((int)yaw) < SlowCounts && Math.Abs((int)previous) < SlowCounts) {
+                slow++; int step = Math.Abs(yaw - previous); largestStep = Math.Max(largestStep, step);
+                if (step > StepCounts) steps++;
+            }
+        }
+        last = now; previous = yaw; samples++;
+    }
+    public string Summary() => FormattableString.Invariant(
+        $"Gyro timing: {samples} samples, gaps over 24 ms {over24}, over 40 ms {over40} (sent as no rotation), longest {longest} ms; slow turning: {slow} samples, largest step {largestStep} counts, {steps} steps over {StepCounts} counts.");
+    public void Reset() { samples = over24 = over40 = slow = steps = largestStep = 0; longest = 0; }
+}

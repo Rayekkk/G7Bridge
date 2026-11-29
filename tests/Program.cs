@@ -768,6 +768,12 @@ var tests = new (string Name, Action Body)[] {
         for(int i=0;i<80;i++)report??=meter.Sample(-16,0,-12,8192,0,0,t+=16);
         True(report is not null && report.Contains("Gravity turned 90.0 degrees about (0.000, 0.000, 1.000)") && report.Contains("0.0 degrees apart"));
     }),
+    ("Motion diagnostics count late telemetry and sudden steps during slow turns", () => {
+        var d=new MotionDiagnostics();long t=0;
+        foreach(var (yaw,gap) in new (short,int)[]{(10,0),(20,16),(30,16),(250,30),(260,50),(5000,16)})d.Sample(yaw,t+=gap);
+        var text=d.Summary();
+        True(text.Contains("gaps over 24 ms 2, over 40 ms 1")&&text.Contains("longest 50 ms")&&text.Contains("largest step 220 counts, 1 steps"));
+    }),
     ("Controller setting service codes are unique user codes that do not overlap other commands", () => {
         var codes=PadCommands.Codes.ToArray();
         Equal(codes.Length,codes.Distinct().Count());
