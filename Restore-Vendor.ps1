@@ -1,4 +1,6 @@
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 does not load the zip API by default.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 $destination = Join-Path $PSScriptRoot 'vendor\HIDMaestro.Core.dll'
 $expectedDll = '593509D1B48168A986C62273B2876351CAB5F1D7766F94033BBD8B63FD628AE6'
 if ((Test-Path -LiteralPath $destination) -and (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash -eq $expectedDll) { return }

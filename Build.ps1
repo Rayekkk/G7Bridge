@@ -25,7 +25,7 @@ try {
     foreach ($directory in @('drivers','licenses','sources')) {
         Copy-Item -LiteralPath (Join-Path $projectRoot ('vendor\' + $directory)) -Destination $outputDirectory -Recurse -Force
     }
-    $manifest=@(Get-ChildItem -LiteralPath $outputDirectory -File -Recurse | Where-Object {$_.Name -ne 'package-files.json'} | ForEach-Object {[IO.Path]::GetRelativePath($outputDirectory,$_.FullName)})
+    $manifest=@(Get-ChildItem -LiteralPath $outputDirectory -File -Recurse | Where-Object {$_.Name -ne 'package-files.json'} | ForEach-Object {$_.FullName.Substring($outputDirectory.Length+1)})
     $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outputDirectory 'package-files.json') -Encoding utf8
     Write-Output ('Package: ' + $outputDirectory)
     Write-Output 'No app, controller or driver has been started.'
