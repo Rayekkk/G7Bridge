@@ -28,7 +28,7 @@ The interface is in **English**, **Polish** or **Dutch**, following the Windows 
 | --- | --- |
 | Sticks, D-pad, buttons, analogue triggers | Forwarded to the virtual controller; triggers use the physical 256-step position |
 | L4/R4, L5/R5, Share | Independent inputs, assignable in Steam Input |
-| Gyroscope and accelerometer | Forwarded to Steam Input |
+| Gyroscope and accelerometer | Forwarded to Steam Input in real degrees per second, aligned to the controller's axes, with adjustable smoothing and a per-user calibration (see below) |
 | Battery | Shown in the window and tray, with alerts at 20 % and 10 % |
 | Rumble | Both main motors, with an adjustable **vibration strength** (off, 25–100 %) |
 | **Pause** | Hands the physical controller back to games without closing the app — from the window, the tray menu, or by **holding View + Menu for 2 s** on the controller. Use it for games outside Steam; hold again to resume |
@@ -37,6 +37,22 @@ The interface is in **English**, **Polish** or **Dutch**, following the Windows 
 | **Settings window** | Start with Windows, vibration strength and rumble test, diagnostics, About |
 | **Updater** | Checks this repository's GitHub releases (at start, at most once a day, can be turned off), downloads the installer, verifies its SHA-256 and runs it |
 | Trigger vibration, trackpad haptics | Not implemented |
+
+## Gyro calibration and Steam settings
+
+The G7 Pro measures motion 62.5 times a second. The bridge turns each sample into steady motion: it moves to every new sample over one sample period (16 ms) and then smooths by the **Gyro smoothing** setting (default 4 ms; 0 is fastest, 12 smoothest). The total rotation is kept, so a 360-degree turn of the controller stays a 360-degree turn in Steam. Compared with GameSir Nexus's own gyro-to-stick output, this is about 6 ms later (Nexus gets the controller's output through a faster path) and at least as smooth per game frame.
+
+At 62.5 Hz the G7 Pro's gyro suits casual and single-player aiming, not competitive multiplayer. For relaxed single-player aiming, 8–12 ms of smoothing feels steadiest; the few milliseconds it adds are hard to notice there.
+
+The defaults were measured on a G7 Pro: 14.29 counts per degree per second (the sensor's ±2000 °/s range) and an 8.1° tilt of the gyro against the accelerometer. Most users never need to change them. **Settings → Gyro calibration** offers:
+
+- **Calibrate at rest:** lay the controller flat on a table and do not touch it for 2 seconds. It measures any drift. Movement or a tilted controller restarts the measurement; nothing is changed if it fails.
+- **Measure scale (3 turns):** lay the controller flat against a straight edge and turn it exactly 360 degrees on the table, three times, holding it still for a second after each turn. The three results must agree within 1.5 % before **Apply** appears.
+- **Reset to defaults** removes both.
+
+After any calibration, run Steam's own gyro calibration with the controller flat on the table (**Steam → Settings → Controller → Calibration**), because Steam keeps its own drift values for the virtual controller.
+
+Recommended Steam Input gyro settings: use **Pixels per 360°** for real-world sensitivity in each game, keep **acceleration off**, use **Player Space** (or World Space), and leave Steam's precision speed and dead zone small. Steam already filters low-level noise, so extra smoothing there should stay low.
 
 ## Daily use
 

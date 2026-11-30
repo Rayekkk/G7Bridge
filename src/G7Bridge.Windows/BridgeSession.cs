@@ -3,6 +3,9 @@ using G7Bridge.Core;
 
 namespace G7Bridge.Windows;
 
+// A calibration the service keeps in service.json: new values, or Reset back to the preset.
+internal sealed record CalibrationChange(double[]? Bias,double? CountsPerDps,double? AlignXDegrees,bool Reset);
+
 internal sealed record SessionStatus(long Packets,long TelemetryPackets,Telemetry? Telemetry,InputSnapshot Input,bool Connected,bool SteamActive,long Haptics,string Phase,bool GyroRequested,PadInfo Pad);
 
 internal sealed class BridgeSession : IAsyncDisposable
@@ -29,6 +32,12 @@ internal sealed class BridgeSession : IAsyncDisposable
     // Diagnostics: input rates and how much earlier Windows shows standard buttons than telemetry.
     private readonly ButtonRace race=new();
     private readonly GyroTurnMeter gyroMeter=new();
+    // Gyro calibration (GyroCalibration.cs). The meter here is separate from the diagnostics one.
+    private readonly GyroRestCalibration restCalibration=new();
+    private readonly GyroScaleCalibration scaleCalibration=new();
+    private readonly GyroTurnMeter calibrationMeter=new();
+    private GyroCalibrationStatus calibration=new();
+    private CalibrationChange? calibrationChange;
     private readonly MotionDiagnostics motionDiagnostics=new();
     // While the gyro diagnostics are armed: raw telemetry motion, written to gyro-trace.csv when disarmed.
     private readonly System.Text.StringBuilder gyroTrace=new();
@@ -40,8 +49,8 @@ internal sealed class BridgeSession : IAsyncDisposable
     public event Action<string>? Log;
     // Vibration strength applied to the physical motors (0-100 %), set by the service.
     public volatile int RumblePercent=100;
-    // Gyro smoothing time constant (ms), set by the service.
-    public volatile int GyroSmoothingMs=16;
+    // Gyro reconstruction lag (ms), set by the service.
+    public volatile int GyroReconstructionMs=(int)new BridgeSettings().GyroReconstructionMilliseconds;
 
     public BridgeSettings Settings { get { lock(sync) return SettingsStore.Clone(settings); } set { ButtonLearning.Validate(value);lock(sync) settings=SettingsStore.Clone(value); } }
     public SessionStatus Status { get { lock(sync) return new(packets,telemetryPackets,latest,input.Snapshot(clock.ElapsedMilliseconds,settings),connected,steam is not null,steam?.HapticPackets??0,phase,gyroRequested,pad.Info); } }
@@ -51,6 +60,11 @@ internal sealed class BridgeSession : IAsyncDisposable
     public PadButtons FastButtons {get{lock(sync)return input.Fast;}}
     public long RumbleUpdates=>Interlocked.Read(ref rumbleUpdates);
     public string LastOutputReport {get{lock(sync)return steam?.LastReport??"";}}
+    public GyroCalibrationStatus Calibration {get{lock(sync){var preset=new BridgeSettings();return calibration with {Bias=(double[])settings.GyroBias.Clone(),CountsPerDps=settings.GyroCountsPerDps,AlignXDegrees=settings.GyroAlignXDegrees,
+        Preset=settings.GyroBias.All(b=>b==0) && settings.GyroCountsPerDps==preset.GyroCountsPerDps && settings.GyroAlignXDegrees==preset.GyroAlignXDegrees};}}}
+    // A calibration the service has to keep; taken once.
+    public CalibrationChange? TakeCalibration(){lock(sync){var change=calibrationChange;calibrationChange=null;return change;}}
+    public void CalibrationNotSaved(){lock(sync)calibration=calibration with {Step=CalibrationStep.Failed,Issue=CalibrationIssue.NotSaved};}
 
     public void Start(ControllerDevice device)
     {
@@ -77,7 +91,7 @@ internal sealed class BridgeSession : IAsyncDisposable
             lock(sync) { connected=true;exclusive=transport.Exclusive;nativeInstanceId=(transport as GameInputTransport)?.InstanceId??"";gyroInitialized=heartbeatEnabled;phase="Receiver connected — reading input"; }
             Log?.Invoke(heartbeatEnabled ? "Connected. Documented session heartbeats active; controller profiles are unchanged." :
                 "Connected. Reading ordinary input. Gyro activation is requested by the controller service.");
-            var data=new byte[64];long started=clock.ElapsedMilliseconds,nextHeartbeat=0,packetsAtStart=0,gyroAtStart=0;
+            var data=new byte[64];long started=clock.ElapsedMilliseconds,nextHeartbeat=0,packetsAtStart=0,gyroAtStart=0,lastSubmit=long.MinValue/2;
             byte seq=0;
             bool beginPending=heartbeatEnabled;
             var monitor=new GyroWaitMonitor();
@@ -152,7 +166,8 @@ internal sealed class BridgeSession : IAsyncDisposable
                     while(expecting && answers.TryConfigAnswer(answer)) lock(sync){pad.Accept(answer.AsSpan(0,60));expecting=pad.Waiting;}
                 }
                 int count=transport.Read(data,stop);
-                now=clock.ElapsedMilliseconds;
+                // One clock reading for the rate and the report timestamp.
+                long micros=clock.Elapsed.Ticks/10;now=micros/1000;
                 uint desiredRumble;SteamOutput? failedOutput=null;string outputError="";
                 lock(sync) {
                     if(count>0) {
@@ -166,11 +181,13 @@ internal sealed class BridgeSession : IAsyncDisposable
                         "No input received yet. The input session remains open until stopped." :
                         gyroInitialized && !heartbeatEnabled ? "Ordinary input remains active; the additional GameSir channel was denied. Save diagnostics. No further mode switch is requested in this session.":
                         "Ordinary input received, no gyro yet. The service handles gyro activation.");
-                    settings.GyroSmoothingMilliseconds=GyroSmoothingMs;
+                    settings.GyroReconstructionMilliseconds=GyroReconstructionMs;
                     var current=input.Snapshot(now,settings);
                     // Microseconds, wrapping at 32 bits; Elapsed.Ticks avoids the multiply overflow after ~10 days.
                     // An output failure drops only the virtual controller; the service recreates it.
-                    try {steam?.Submit(current,unchecked((uint)(clock.Elapsed.Ticks/10)),latest);if(steam is not null && gyroMeter.Armed)motionDiagnostics.Report(now);}
+                    // At least 2 ms apart: the virtual device is polled every 1 ms and can merge closer frames.
+                    if(micros-lastSubmit>=2000)
+                    try {steam?.Submit(current,unchecked((uint)micros),latest);lastSubmit=micros;if(steam is not null && gyroMeter.Armed)motionDiagnostics.Report(now);}
                     catch(Exception ex) when(ex is not OperationCanceledException) {failedOutput=steam;steam=null;outputError=ex.Message;}
                     desiredRumble=current.HasTelemetry?ServiceCommands.ScaleRumble(steam?.CurrentRumble??0,RumblePercent):0;
                 }
@@ -206,6 +223,7 @@ internal sealed class BridgeSession : IAsyncDisposable
         if(G7Protocol.TryTelemetry(packet,out var t)) {
             latest=t;telemetryPackets++;lastTelemetryAt=now;race.Telemetry(t!.LowResolutionPad.Buttons,now);
             if(gyroMeter.Sample(t.GX,t.GY,t.GZ,t.AX,t.AY,t.AZ,now) is string turn)Log?.Invoke(turn);
+            Calibrate(t,now);
             if(gyroMeter.Armed) {
                 motionDiagnostics.Sample(t.GY,now);
                 // T rows: raw motion, then the controller's processed sticks (bytes 5-8) and raw sticks (51-54).
@@ -233,11 +251,58 @@ internal sealed class BridgeSession : IAsyncDisposable
         try {File.WriteAllText(Path.Combine(ServiceFiles.DirectoryPath,"gyro-trace.csv"),gyroTrace.ToString());}
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {Log?.Invoke("Gyro trace not saved: "+ex.Message);}
     }
+    // Caller holds the lock. Feeds the raw sample to a running rest or turn calibration.
+    private void Calibrate(Telemetry t,long now)
+    {
+        if(restCalibration.Sample(t.GX,t.GY,t.GZ,t.AX,t.AY,t.AZ,now,settings.AccelCountsPerG) is var (bias,restIssue)) {
+            if(restIssue==CalibrationIssue.None){settings.GyroBias=bias;calibrationChange=new(bias,null,null,false);}
+            calibration=calibration with {Step=restIssue==CalibrationIssue.None?CalibrationStep.Done:CalibrationStep.Failed,Issue=restIssue};
+            Log?.Invoke(FormattableString.Invariant($"Gyro rest calibration: {restIssue}; bias {bias[0]/settings.GyroCountsPerDps:0.000}, {bias[1]/settings.GyroCountsPerDps:0.000}, {bias[2]/settings.GyroCountsPerDps:0.000} deg/s."));
+        }
+        if(calibrationMeter.Sample(t.GX,t.GY,t.GZ,t.AX,t.AY,t.AZ,now) is string turn) {
+            Log?.Invoke("Calibration "+turn);
+            if(calibrationMeter.FlatTurn is not {} integral)return;
+            calibrationMeter.FlatTurn=null;
+            if(scaleCalibration.Add(integral) is not var (scale,tilt,turnIssue)){calibration=calibration with {Turns=scaleCalibration.Count,Issue=CalibrationIssue.None};return;}
+            if(turnIssue==CalibrationIssue.NotFlat){calibration=calibration with {Turns=0,Issue=turnIssue};return;}
+            calibrationMeter.Armed=false;
+            calibration=calibration with {Step=turnIssue==CalibrationIssue.None?CalibrationStep.Proposed:CalibrationStep.Failed,Issue=turnIssue,Turns=GyroScaleCalibration.Turns,ProposedCountsPerDps=scale,ProposedAlignXDegrees=tilt};
+            Log?.Invoke(FormattableString.Invariant($"Gyro scale calibration: {turnIssue}; {scale:0.000} counts per deg/s, X tilt {tilt:0.00} degrees."));
+        }
+    }
+    // Caller holds the lock.
+    private string CalibrationCommand(int code)
+    {
+        restCalibration.Cancel();calibrationMeter.Armed=false;calibrationMeter.FlatTurn=null;
+        switch(code) {
+            case ServiceCommands.GyroRestCalibrate:
+                restCalibration.Start();calibration=calibration with {Step=CalibrationStep.Resting,Issue=CalibrationIssue.None};
+                return "Gyro rest calibration started: keep the controller flat and still.";
+            case ServiceCommands.GyroScaleCalibrate:
+                scaleCalibration.Start();calibrationMeter.Armed=true;
+                calibration=calibration with {Step=CalibrationStep.Turning,Issue=CalibrationIssue.None,Turns=0};
+                return "Gyro scale calibration started: three flat 360 degree turns.";
+            case ServiceCommands.GyroCalibrationApply when calibration is {Step:CalibrationStep.Proposed,Issue:CalibrationIssue.None}:
+                settings.GyroCountsPerDps=calibration.ProposedCountsPerDps;settings.GyroAlignXDegrees=calibration.ProposedAlignXDegrees;
+                calibrationChange=new(null,calibration.ProposedCountsPerDps,calibration.ProposedAlignXDegrees,false);
+                calibration=calibration with {Step=CalibrationStep.Done};
+                return "Gyro scale calibration applied.";
+            case ServiceCommands.GyroCalibrationReset:
+                var preset=new BridgeSettings();
+                settings.GyroBias=preset.GyroBias;settings.GyroCountsPerDps=preset.GyroCountsPerDps;settings.GyroAlignXDegrees=preset.GyroAlignXDegrees;
+                calibrationChange=new(null,null,null,true);calibration=new GyroCalibrationStatus {Step=CalibrationStep.Done};
+                return "Gyro calibration reset to the preset.";
+            default:
+                calibration=calibration with {Step=CalibrationStep.Idle,Issue=CalibrationIssue.None,Turns=0};
+                return "Gyro calibration cancelled.";
+        }
+    }
     private PadConfigurator NewPad()=>new(){Log=message=>Log?.Invoke(message)};
     // From the service (PadCommands). Answers what happened, for the service log.
     public string PadCommand(int code)
     {
         lock(sync) {
+            if(ServiceCommands.IsCalibration(code))return CalibrationCommand(code);
             if(code is ServiceCommands.GyroMeterOn or ServiceCommands.GyroMeterOff) {
                 gyroMeter.Armed=code==ServiceCommands.GyroMeterOn;
                 if(!gyroMeter.Armed)SaveTrace();
@@ -335,7 +400,7 @@ internal sealed class BridgeSession : IAsyncDisposable
         SteamOutput? created=null;
         try {
             // Creation may take seconds; do not hold the input/status lock.
-            created=new SteamOutput();
+            created=new SteamOutput(unchecked((uint)(clock.Elapsed.Ticks/10)));
             lock(sync) {
                 if(!connected || cancellation?.IsCancellationRequested!=false)
                     throw new IOException("The input session has stopped. Closing the virtual controller.");

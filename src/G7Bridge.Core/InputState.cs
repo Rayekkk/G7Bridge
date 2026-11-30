@@ -10,7 +10,8 @@ public sealed class InputState
     private PadState? gamepad;
     private long telemetryTime,gamepadTime;
     private readonly GyroOrientation orientation=new();
-    private readonly GyroLag lag=new();
+    private readonly GyroReconstruction lag=new();
+    private MotionState latestMotion;
     private Telemetry? laggedFrom;
     private long laggedAt=-1;
     // Telemetry arrives about every 16 ms; this tolerates one or two lost samples.
@@ -70,48 +71,61 @@ public sealed class InputState
             // Gyro is a rate that Steam integrates over time: repeating a stale sample for the
             // whole 150 ms button window would keep turning the camera after a dropout.
             if(milliseconds-telemetryTime<=MotionFreshMilliseconds) {
-                // A new G7 sample restarts the lag; every snapshot (each report to Steam) evaluates it.
+                // A new G7 sample restarts the ramp; every snapshot (each report to Steam) evaluates it.
                 if(!ReferenceEquals(laggedFrom,telemetry)) {
                     if(laggedAt<0 || telemetryTime-laggedAt>MotionFreshMilliseconds)lag.Reset();
-                    lag.Sample(MotionConversion.Convert(telemetry,settings),telemetryTime,settings.GyroSmoothingMilliseconds);
+                    latestMotion=MotionConversion.Convert(telemetry,settings);
+                    lag.Sample(latestMotion,telemetryTime,settings.GyroReconstructionMilliseconds);
                     laggedFrom=telemetry;laggedAt=telemetryTime;
                 }
-                motion=lag.Value(milliseconds,settings.GyroSmoothingMilliseconds);
+                motion=lag.Value(milliseconds,settings.GyroReconstructionMilliseconds);
                 orientation.Update(motion,milliseconds);
             }
+            // During a short gap: no rotation, but keep gravity so Steam's player space stays valid.
+            else {motion=latestMotion with {GX=0,GY=0,GZ=0};orientation.Update(motion,milliseconds);}
         }
         return new(pad,motion,motionFresh,padFresh,orientation.Value);
     }
-    public void Reset() { telemetry=null;gamepad=null;ExpectTelemetry=true;orientation.Reset();lag.Reset();laggedFrom=null;laggedAt=-1;FastAllowed=Demoted=0;windowsButtons=0;Array.Clear(windowsChangedAt); }
+    public void Reset() { telemetry=null;gamepad=null;ExpectTelemetry=true;orientation.Reset();lag.Reset();laggedFrom=null;laggedAt=-1;latestMotion=default;FastAllowed=Demoted=0;windowsButtons=0;Array.Clear(windowsChangedAt); }
 }
 
-// The G7 sends gyro at 62.5 Hz. Holding each sample for 16 ms gives Steam a staircase; the
-// controller's own gyro-to-stick output instead follows the samples with a first-order lag that it
-// evaluates at every report. This does the same at every report to Steam. Fitted to the recorded
-// controller output (trace with Nexus gyro-to-stick): 8 ms matches it best at our sample arrival.
-public sealed class GyroLag
+// The G7 sends gyro at 62.5 Hz. Holding each sample gives Steam a 16 ms staircase. The pad's own
+// gyro-to-stick output (recorded with Nexus) ramps to each sample over one period and then lags by
+// ~14 ms. Here the same ramp is followed by a short lag (default 4 ms): on the recorded traces this
+// is 40% smoother than a pure 16 ms lag at less delay, and the total rotation stays within 0.1%.
+public sealed class GyroReconstruction
 {
-    private MotionState target;
-    private double x, y, z;
+    // One telemetry period: each new sample is approached along a straight ramp this long.
+    public const double RampMilliseconds = 16;
+    private readonly double[] from = new double[3], to = new double[3], start = new double[3];
+    private MotionState latest;
     private long since;
     private bool active;
     public void Reset() => active = false;
     public void Sample(MotionState raw, long now, double tau)
     {
-        if (active) (x, y, z) = At(now, tau, out _);
-        else (x, y, z) = (raw.GX, raw.GY, raw.GZ);
-        target = raw; since = now; active = true;
+        double[] x = [raw.GX, raw.GY, raw.GZ];
+        for (int k = 0; k < 3; k++) {
+            // Continue from where the ramp and the lag are now, so a new sample never jumps.
+            if (active) (from[k], start[k]) = At(k, now, tau); else from[k] = start[k] = x[k];
+            to[k] = x[k];
+        }
+        latest = raw; since = now; active = true;
     }
     public MotionState Value(long now, double tau)
     {
         if (!active) return default;
-        var (vx, vy, vz) = At(now, tau, out _);
-        return target with { GX = Round(vx), GY = Round(vy), GZ = Round(vz) };
+        return latest with { GX = Round(At(0, now, tau).Output), GY = Round(At(1, now, tau).Output), GZ = Round(At(2, now, tau).Output) };
     }
-    private (double, double, double) At(long now, double tau, out double weight)
+    // Closed form of a first-order lag (tau) following a ramp from `from` to `to` over RampMilliseconds.
+    private (double Ramp, double Output) At(int k, long now, double tau)
     {
-        weight = tau <= 0 ? 0 : Math.Exp(-Math.Max(0, now - since) / tau);
-        return (target.GX + (x - target.GX) * weight, target.GY + (y - target.GY) * weight, target.GZ + (z - target.GZ) * weight);
+        double dt = Math.Max(0, now - since), d = RampMilliseconds, slope = (to[k] - from[k]) / d;
+        if (tau <= 0) return dt < d ? (from[k] + slope * dt, from[k] + slope * dt) : (to[k], to[k]);
+        double offset = start[k] - from[k] + slope * tau;
+        if (dt <= d) { double ramp = from[k] + slope * dt; return (ramp, ramp - slope * tau + offset * Math.Exp(-dt / tau)); }
+        double atEnd = to[k] - slope * tau + offset * Math.Exp(-d / tau);
+        return (to[k], to[k] + (atEnd - to[k]) * Math.Exp(-(dt - d) / tau));
     }
     private static short Round(double v) => (short)Math.Clamp(Math.Round(v), short.MinValue, short.MaxValue);
 }
@@ -174,7 +188,11 @@ public sealed class GyroTurnMeter
     private readonly double[] bias = new double[3], sum = new double[3], restAccel = new double[3], endAccel = new double[3];
     private int restSamples, endSamples;
     private long last = -1, stillSince = -1, turnStarted = -1;
-    public bool Armed { get; set; }
+    private bool armed;
+    // Arming starts from scratch, so a turn cut short by an earlier disarm is never carried over.
+    public bool Armed { get => armed; set { if (value && !armed) { restSamples = 0; last = stillSince = turnStarted = -1; Array.Clear(sum); FlatTurn = null; } armed = value; } }
+    // The raw integral of the last turn that kept gravity in place (a flat turn); the caller clears it.
+    public double[]? FlatTurn { get; set; }
     public string? Sample(short gx, short gy, short gz, short ax, short ay, short az, long now)
     {
         if (!Armed) return null;
@@ -204,6 +222,7 @@ public sealed class GyroTurnMeter
         if (sum.Max(Math.Abs) < MinimumIntegral) return null;
         string text = FormattableString.Invariant($"Gyro turn over {seconds:0.0} s: raw integral X {sum[0]:0}, Y {sum[1]:0}, Z {sum[2]:0} count*s (rest bias {bias[0]:0.0}, {bias[1]:0.0}, {bias[2]:0.0}).");
         double tilt = Angle(before, end);
+        if (tilt < MinimumTiltDegrees) FlatTurn = (double[])sum.Clone();
         if (tilt < MinimumTiltDegrees) return text + " Gravity barely moved: for a flat 360 degree turn, counts per degree/second = |integral| / 360.";
         // Gravity is fixed in the world, so in the controller's frame it turns the opposite way.
         double[] axis = Cross(end, before), gyroAxis = sum.Select(v => v / size).ToArray();

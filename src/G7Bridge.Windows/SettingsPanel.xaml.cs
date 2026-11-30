@@ -26,8 +26,17 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         VibrationLabel.Text=L.Text("Vibration strength","Trilsterkte");
         foreach(int level in VibrationLevels)Vibration.Items.Add(level==0?L.Text("Off","Uit"):$"{level}%");
         SmoothingLabel.Text=L.Text("Gyro smoothing","Gyro-afvlakking");
-        foreach(int ms in ServiceCommands.GyroSmoothingSteps)Smoothing.Items.Add(ms==0?L.Text("Off","Uit"):$"{ms} ms");
-        SmoothingNote.Text=L.Text("The G7 Pro reports gyro 62.5 times a second; smoothing turns that into steady motion. Longer feels steadier but reacts later. The controller itself uses about 16 ms in Nexus.","De G7 Pro meldt de gyro 62,5 keer per seconde; afvlakking maakt daar een vloeiende beweging van. Langer voelt rustiger maar reageert later. De controller zelf gebruikt in Nexus ongeveer 16 ms.");
+        int preset=(int)new BridgeSettings().GyroReconstructionMilliseconds,last=ServiceCommands.GyroReconstructionSteps[^1];
+        foreach(int ms in ServiceCommands.GyroReconstructionSteps)Smoothing.Items.Add(string.Format(
+            ms==0?L.Text("{0} ms (fastest)","{0} ms (snelst)"):ms==preset?L.Text("{0} ms (default)","{0} ms (standaard)"):ms==last?L.Text("{0} ms (smoothest)","{0} ms (vloeiendst)"):"{0} ms",ms));
+        SmoothingNote.Text=L.Text("The G7 Pro reports gyro 62.5 times a second. The bridge turns each sample into steady motion over 16 ms, plus this extra smoothing. More is steadier but reacts later.","De G7 Pro meldt de gyro 62,5 keer per seconde. De bridge maakt van elke meting een vloeiende beweging over 16 ms, plus deze extra afvlakking. Meer is rustiger maar reageert later.");
+        CalibrationHeading.Text=L.Text("Gyro calibration","Gyrokalibratie");
+        CalibrateRest.Content=L.Text("Calibrate at rest","Kalibreren in rust");
+        CalibrateTurns.Content=L.Text("Measure scale (3 turns)","Schaal meten (3 draaien)");
+        CalibrationApply.Content=L.Text("Apply","Toepassen");
+        CalibrationCancel.Content=L.Text("Cancel","Annuleren");
+        CalibrationReset.Content=L.Text("Reset to defaults","Standaardwaarden");
+        CalibrationNote.Text=L.Text("The defaults were measured on a G7 Pro and suit most controllers. At rest: lay the controller flat on a table and do not touch it for 2 seconds. Scale: lay it flat against a straight edge, turn it exactly 360 degrees on the table three times, holding it still for a second after each turn. Afterwards run Steam's gyro calibration with the controller flat (Steam > Settings > Controller > Calibration).","De standaardwaarden zijn gemeten op een G7 Pro en passen bij de meeste controllers. In rust: leg de controller plat op tafel en raak hem 2 seconden niet aan. Schaal: leg hem plat tegen een rechte rand, draai hem drie keer precies 360 graden op tafel en houd hem na elke draai een seconde stil. Voer daarna de gyrokalibratie van Steam uit met de controller plat (Steam > Instellingen > Controller > Kalibratie).");
         Rumble.Content=L.Text("Test rumble (0.4 s)","Triltest (0,4 s)");
         RumbleResult.Text=L.Text("The test briefly vibrates both main motors.","De test laat beide hoofdmotoren kort trillen.");
         PadHeading.Text=L.Text("Stored in the controller","Opgeslagen in de controller");
@@ -84,6 +93,8 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         LanguageBox.SelectedIndex=Math.Max(0,Array.IndexOf(Languages,preferences.Language));
         if(preview){
             AutostartBox.IsChecked=true;Vibration.SelectedIndex=3;Vibration.IsEnabled=Rumble.IsEnabled=true;
+            Smoothing.SelectedIndex=Array.IndexOf(ServiceCommands.GyroReconstructionSteps,(int)new BridgeSettings().GyroReconstructionMilliseconds);Smoothing.IsEnabled=true;
+            RefreshCalibration(new GyroCalibrationStatus{Step=CalibrationStep.Turning,Turns=1,CountsPerDps=new BridgeSettings().GyroCountsPerDps,AlignXDegrees=new BridgeSettings().GyroAlignXDegrees});
             RefreshPad(new PadInfo{Access=PadAccess.Ready,Firmware="2.4.4",Profile=1,ReportRate=1,VibrationLeft=75,VibrationRight=75,DockLight=50,DockAuto=1,SleepMinutes=10});
             ShowRelease(new(new(1,1,0),"v1.1.0","G7InputBridge-1.1.0-Setup-x64.exe",UpdateCheck.ReleasesPage,null,UpdateCheck.ReleasesPage,""));
             return;
@@ -96,7 +107,7 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         };
         Smoothing.SelectionChanged+=async(_,_)=>{
             if(syncing || Smoothing.SelectedIndex<0)return;
-            await main.SetGyroSmoothingAsync(ServiceCommands.GyroSmoothingSteps[Smoothing.SelectedIndex]);
+            await main.SetGyroReconstructionAsync(ServiceCommands.GyroReconstructionSteps[Smoothing.SelectedIndex]);
         };
         Rumble.Click+=async(_,_)=>{Rumble.IsEnabled=false;RumbleResult.Text=L.Text("Testing both main motors…","Beide hoofdmotoren testen…");RumbleResult.Text=await main.TestRumbleAsync();Refresh();};
         CheckAtStart.Click+=(_,_)=>Update(p=>p.CheckAtStart=CheckAtStart.IsChecked==true);
@@ -110,6 +121,11 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
             RestartRow.Visibility=chosen==started?Visibility.Collapsed:Visibility.Visible;
         };
         RestartButton.Click+=(_,_)=>main.RestartApp();
+        CalibrateRest.Click+=async(_,_)=>await main.SendCalibrationAsync(ServiceCommands.GyroRestCalibrate);
+        CalibrateTurns.Click+=async(_,_)=>await main.SendCalibrationAsync(ServiceCommands.GyroScaleCalibrate);
+        CalibrationApply.Click+=async(_,_)=>await main.SendCalibrationAsync(ServiceCommands.GyroCalibrationApply);
+        CalibrationCancel.Click+=async(_,_)=>await main.SendCalibrationAsync(ServiceCommands.GyroCalibrationCancel);
+        CalibrationReset.Click+=async(_,_)=>await main.SendCalibrationAsync(ServiceCommands.GyroCalibrationReset);
         void Choice(ComboBox box,PadSetting setting,int[] values)=>box.SelectionChanged+=async(_,_)=>{
             if(syncing || box.SelectedIndex<0 || box.SelectedIndex>=values.Length)return;
             await main.SendPadCommandAsync(PadCommands.Code(setting,values[box.SelectedIndex]));
@@ -130,9 +146,9 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
     {
         if(preview || main is null)return;
         Vibration.IsEnabled=main.RumblePercent is not null;
-        Smoothing.IsEnabled=main.GyroSmoothingMs is not null;
-        if(main.GyroSmoothingMs is int smoothing && !Smoothing.IsDropDownOpen) {
-            int index=Array.IndexOf(ServiceCommands.GyroSmoothingSteps,smoothing);
+        Smoothing.IsEnabled=main.GyroReconstructionMs is not null;
+        if(main.GyroReconstructionMs is int smoothing && !Smoothing.IsDropDownOpen) {
+            int index=Array.IndexOf(ServiceCommands.GyroReconstructionSteps,smoothing);
             if(Smoothing.SelectedIndex!=index){syncing=true;Smoothing.SelectedIndex=index;syncing=false;}
         }
         Rumble.IsEnabled=main.CanTestRumble;
@@ -142,6 +158,32 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         }
         if(main.AvailableUpdate is { } latest && release is null)ShowRelease(latest);
         RefreshPad(main.Pad);
+        RefreshCalibration(main.GyroCalibration);
+    }
+    private void RefreshCalibration(GyroCalibrationStatus? c)
+    {
+        bool running=c?.Step is CalibrationStep.Resting or CalibrationStep.Turning;
+        CalibrateRest.IsEnabled=CalibrateTurns.IsEnabled=CalibrationReset.IsEnabled=c is not null && !running;
+        CalibrationCancel.Visibility=c?.Step is CalibrationStep.Resting or CalibrationStep.Turning or CalibrationStep.Proposed?Visibility.Visible:Visibility.Collapsed;
+        CalibrationApply.Visibility=c is {Step:CalibrationStep.Proposed,Issue:CalibrationIssue.None}?Visibility.Visible:Visibility.Collapsed;
+        if(c is null){CalibrationValues.Text=L.Text("Available while the bridge is active and the controller is on.","Beschikbaar als de bridge actief is en de controller aanstaat.");CalibrationStatus.Text="";return;}
+        double drift=c.Bias.Max(Math.Abs)/c.CountsPerDps;
+        CalibrationValues.Text=string.Format(L.Text("Scale {0:0.000} per deg/s · gyro tilt {1:0.0}° · drift {2:0.00}°/s","Schaal {0:0.000} per °/s · gyrokanteling {1:0.0}° · drift {2:0.00}°/s"),c.CountsPerDps,c.AlignXDegrees,drift)+
+            (c.Preset?" · "+L.Text("defaults","standaard"):"");
+        CalibrationStatus.Text=(c.Step,c.Issue) switch {
+            (CalibrationStep.Resting,_)=>L.Text("Keep the controller flat on the table and untouched…","Houd de controller plat op tafel en raak hem niet aan…"),
+            (CalibrationStep.Turning,CalibrationIssue.NotFlat)=>L.Text("That turn was not flat on the table, so the count starts again: turn 1 of 3.","Die draai was niet plat op tafel, dus de telling begint opnieuw: draai 1 van 3."),
+            (CalibrationStep.Turning,_)=>string.Format(L.Text("Turn {0} of 3: turn the controller flat on the table by exactly 360 degrees, then hold it still for a second.","Draai {0} van 3: draai de controller plat op tafel precies 360 graden en houd hem daarna een seconde stil."),c.Turns+1),
+            (CalibrationStep.Proposed,_)=>string.Format(L.Text("Measured: scale {0:0.000} (default {1:0.000}), gyro tilt {2:0.0}° (default {3:0.0}°). Apply to use it.","Gemeten: schaal {0:0.000} (standaard {1:0.000}), gyrokanteling {2:0.0}° (standaard {3:0.0}°). Pas toe om het te gebruiken."),
+                c.ProposedCountsPerDps,new BridgeSettings().GyroCountsPerDps,c.ProposedAlignXDegrees,new BridgeSettings().GyroAlignXDegrees),
+            (CalibrationStep.Done,_)=>L.Text("Saved. Now run Steam's gyro calibration with the controller flat on the table.","Opgeslagen. Voer nu de gyrokalibratie van Steam uit met de controller plat op tafel."),
+            (CalibrationStep.Failed,CalibrationIssue.Timeout)=>L.Text("The controller moved or was not flat. Nothing was changed; try again with it lying on a table.","De controller bewoog of lag niet plat. Er is niets gewijzigd; probeer opnieuw met de controller op tafel."),
+            (CalibrationStep.Failed,CalibrationIssue.BiasTooLarge)=>L.Text("The drift is far larger than normal. Nothing was changed; turn the controller off and on, then try again.","De drift is veel groter dan normaal. Er is niets gewijzigd; zet de controller uit en weer aan en probeer opnieuw."),
+            (CalibrationStep.Failed,CalibrationIssue.NotSaved)=>L.Text("The calibration works now but could not be saved, so it is lost when the bridge restarts. Save diagnostics for details.","De kalibratie werkt nu, maar kon niet worden opgeslagen en gaat verloren als de bridge herstart. Sla de diagnose op voor details."),
+            (CalibrationStep.Failed,CalibrationIssue.Inconsistent)=>L.Text("The three turns did not agree. Nothing was changed; try again, turning exactly 360 degrees against a straight edge.","De drie draaien kwamen niet overeen. Er is niets gewijzigd; probeer opnieuw en draai precies 360 graden langs een rechte rand."),
+            (CalibrationStep.Failed,_)=>L.Text("The result is outside the range expected for this controller. Nothing was changed.","Het resultaat valt buiten het bereik voor deze controller. Er is niets gewijzigd."),
+            _=>""
+        };
     }
     private void RefreshPad(PadInfo? info)
     {

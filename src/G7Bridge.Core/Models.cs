@@ -34,8 +34,9 @@ public sealed class BridgeSettings
     // Measured on five flat 360 degree turns: the rotation shows 14% on Z while gravity has none,
     // a fixed 8.1 degree tilt of the gyro about X (atan(724/5068)) against the accelerometer.
     public double GyroAlignXDegrees { get; set; } = 8.1;
-    // Time constant (ms) of the lag that turns the 62.5 Hz samples into a continuous rate (GyroLag). 0 = hold samples.
-    public double GyroSmoothingMilliseconds { get; set; } = 8;
+    // Lag (ms) after the one-period ramp that turns 62.5 Hz samples into a continuous rate
+    // (GyroReconstruction). 0 = linear interpolation only. The only source of this default.
+    public double GyroReconstructionMilliseconds { get; set; } = 4;
     public double AccelCountsPerG { get; set; } = 8192.0;
     public double[] GyroBias { get; set; } = [0, 0, 0];
     // The G7 reports X pitch, Y yaw, Z roll (DS4/SDL order; Y holds gravity when flat). Triton wants

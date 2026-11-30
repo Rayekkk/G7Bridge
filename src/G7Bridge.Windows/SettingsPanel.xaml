@@ -51,6 +51,22 @@
                         <TextBlock x:Name="RumbleResult" Style="{StaticResource Note}"/>
                     </StackPanel>
                 </Border>
+                <!-- Gyro calibration -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock x:Name="CalibrationHeading" Style="{StaticResource Heading}"/>
+                        <TextBlock x:Name="CalibrationValues" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                        <WrapPanel>
+                            <Button x:Name="CalibrateRest" Padding="14,6" Margin="0,0,8,6" IsEnabled="False"/>
+                            <Button x:Name="CalibrateTurns" Padding="14,6" Margin="0,0,8,6" IsEnabled="False"/>
+                            <Button x:Name="CalibrationApply" Padding="14,6" Margin="0,0,8,6" Visibility="Collapsed" Style="{DynamicResource AccentButtonStyle}"/>
+                            <Button x:Name="CalibrationCancel" Padding="14,6" Margin="0,0,8,6" Visibility="Collapsed"/>
+                            <Button x:Name="CalibrationReset" Padding="14,6" Margin="0,0,8,6" IsEnabled="False"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="CalibrationStatus" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                        <TextBlock x:Name="CalibrationNote" Style="{StaticResource Note}"/>
+                    </StackPanel>
+                </Border>
                 <!-- Settings stored in the controller -->
                 <Border Style="{StaticResource Card}">
                     <StackPanel>

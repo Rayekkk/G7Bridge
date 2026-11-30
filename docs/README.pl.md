@@ -26,7 +26,7 @@ Interfejs jest po **polsku**, angielsku albo holendersku (zgodnie z językiem Wi
 | --- | --- |
 | Gałki, d-pad, przyciski, spusty | Przekazywane do wirtualnego kontrolera; spusty z fizycznej pozycji (256 kroków) |
 | L4/R4, L5/R5, Share | Niezależne wejścia do przypisania w Steam Input |
-| Żyroskop i akcelerometr | Przekazywane do Steam Input |
+| Żyroskop i akcelerometr | Przekazywane do Steam Input w prawdziwych stopniach na sekundę, wyrównane do osi pada, z regulowanym wygładzaniem i kalibracją dla każdego użytkownika (niżej) |
 | Bateria | Widoczna w oknie i w zasobniku, ostrzeżenia przy 20 % i 10 % |
 | Wibracje | Oba główne silniki, z regulowaną **siłą wibracji** (wył., 25–100 %) |
 | **Wstrzymanie** | Oddaje fizycznego pada grom bez zamykania programu — z okna, z menu w zasobniku albo **przytrzymując View + Menu przez 2 s** na padzie. Przydatne w grach spoza Steama; ponowne przytrzymanie wznawia mostek |
@@ -35,6 +35,22 @@ Interfejs jest po **polsku**, angielsku albo holendersku (zgodnie z językiem Wi
 | **Okno ustawień** | Uruchamianie z Windows, siła wibracji i test, diagnostyka, O programie |
 | **Aktualizacje** | Sprawdza wydania tego repozytorium na GitHubie (przy starcie, najwyżej raz dziennie, można wyłączyć), pobiera instalator, sprawdza jego SHA-256 i go uruchamia |
 | Wibracje spustów, haptyka trackpadów | Nieobsługiwane |
+
+## Kalibracja gyro i ustawienia Steama
+
+G7 Pro mierzy ruch 62,5 razy na sekundę. Mostek zamienia każdą próbkę w płynny ruch: dochodzi do nowej próbki w ciągu jednego okresu (16 ms), a potem wygładza o wartość z ustawienia **Wygładzanie gyro** (domyślnie 4 ms; 0 to najszybciej, 12 najpłynniej). Całkowity obrót zostaje zachowany, więc obrót pada o 360° to dalej 360° w Steamie. W porównaniu z gyro-na-gałkę z GameSir Nexus mostek jest ok. 6 ms później (Nexus dostaje wynik pada szybszą drogą), a na klatkę gry co najmniej równie płynny.
+
+Przy 62,5 Hz gyro G7 Pro nadaje się do spokojnego celowania i gier dla jednego gracza, a nie do rywalizacji w multiplayerze. Do spokojnego celowania w grach dla jednego gracza najstabilniej działa wygładzanie 8–12 ms; dodane kilka milisekund jest tam trudne do zauważenia.
+
+Wartości domyślne zmierzono na G7 Pro: 14,29 jednostki na 1°/s (zakres czujnika ±2000°/s) i przechył gyro o 8,1° względem akcelerometru. Większość osób nie musi ich zmieniać. **Ustawienia → Kalibracja gyro** daje:
+
+- **Kalibruj w spoczynku:** połóż pada płasko na stole i nie dotykaj go przez 2 sekundy. Mierzy dryf. Ruch albo przechylony pad zaczyna pomiar od nowa; przy błędzie nic się nie zmienia.
+- **Zmierz skalę (3 obroty):** przyłóż pada płasko do prostej krawędzi i trzy razy obróć go na stole dokładnie o 360°, przytrzymując go nieruchomo przez sekundę po każdym obrocie. Wyniki muszą się zgadzać z dokładnością do 1,5 %, zanim pojawi się **Zastosuj**.
+- **Przywróć domyślne** usuwa obie kalibracje.
+
+Po każdej kalibracji uruchom też kalibrację gyro w Steamie z padem leżącym płasko na stole (**Steam → Ustawienia → Kontroler → Kalibracja**), bo Steam trzyma własne wartości dryfu wirtualnego pada.
+
+Polecane ustawienia gyro w Steam Input: **Punkty na obrót o 360°** dla prawdziwej czułości w każdej grze, **przyspieszenie wyłączone**, **Player Space** (albo World Space), a precyzyjna prędkość i martwa strefa w Steamie małe. Steam sam filtruje drobny szum, więc dodatkowe wygładzanie tam powinno zostać niskie.
 
 ## Codzienne użycie
 

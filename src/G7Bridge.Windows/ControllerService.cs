@@ -12,7 +12,11 @@ internal sealed class ServiceConfiguration
     public string PreferredLocation {get;set;}="";
     public bool InputOnly {get;set;}=true;
     public int RumblePercent {get;set;}=100;
-    public int GyroSmoothingMs {get;set;}=16;
+    // Null = the preset in BridgeSettings. The older GyroSmoothingMs key is ignored on purpose.
+    public int? GyroReconstructionMs {get;set;}
+    public double[]? GyroBias {get;set;}
+    public double? GyroCountsPerDps {get;set;}
+    public double? GyroAlignXDegrees {get;set;}
 }
 
 internal sealed class ServiceSnapshot
@@ -42,7 +46,8 @@ internal sealed class ServiceSnapshot
     public bool DeveloperMode {get;set;}
     public bool Paused {get;set;}
     public int RumblePercent {get;set;}=100;
-    public int GyroSmoothingMs {get;set;}=16;
+    public int GyroReconstructionMs {get;set;}=(int)new BridgeSettings().GyroReconstructionMilliseconds;
+    public GyroCalibrationStatus GyroCalibration {get;set;}=new();
     public PadInfo Pad {get;set;}=new();
     public PadButtons FastButtons {get;set;}
     public string[] Log {get;set;}=[];
@@ -58,6 +63,12 @@ internal static class ServiceFiles
     private static readonly Queue<string> lines=new();
     private static long lastWrite;
     private static string lastPhase="";
+    private static readonly object configurationSync=new();
+    // Read, change and save service.json as one step: the service thread and the control thread both save it.
+    internal static void UpdateConfiguration(Action<ServiceConfiguration> change)
+    {
+        lock(configurationSync){var config=Configuration();change(config);SaveConfiguration(config);}
+    }
     internal static void SaveConfiguration(ServiceConfiguration config)
     {
         File.WriteAllText(ConfigurationPath+".new",JsonSerializer.Serialize(config));File.Move(ConfigurationPath+".new",ConfigurationPath,true);
@@ -109,7 +120,7 @@ internal sealed class ControllerService : ServiceBase
     // set from the tray app (user-defined service controls) or the View + Menu hold.
     private static volatile bool paused;
     private static volatile int rumblePercent=100;
-    private static volatile int gyroSmoothingMs=16;
+    private static volatile int gyroReconstructionMs=(int)new BridgeSettings().GyroReconstructionMilliseconds;
     // Controller setting requests, handled by the running session.
     private static readonly System.Collections.Concurrent.ConcurrentQueue<int> padCommands=new();
     // Gyro diagnostics stay armed across reconnects until switched off.
@@ -118,21 +129,49 @@ internal sealed class ControllerService : ServiceBase
     {
         if(command==ServiceCommands.Pause){paused=true;ServiceFiles.Log("Paused from the app.");}
         else if(command==ServiceCommands.Resume){paused=false;ServiceFiles.Log("Resumed from the app.");}
-        else if(command is PadCommands.Refresh or ServiceCommands.GyroMeterOn or ServiceCommands.GyroMeterOff || PadCommands.Parse(command) is not null) {
+        else if(command is PadCommands.Refresh or ServiceCommands.GyroMeterOn or ServiceCommands.GyroMeterOff || ServiceCommands.IsCalibration(command) || PadCommands.Parse(command) is not null) {
             if(command==ServiceCommands.GyroMeterOn)gyroDiagnostics=true;
             else if(command==ServiceCommands.GyroMeterOff)gyroDiagnostics=false;
             if(padCommands.Count<8)padCommands.Enqueue(command);
         }
-        else if(ServiceCommands.GyroSmoothingMs(command) is int smoothing) {
-            gyroSmoothingMs=smoothing;
-            try {var config=ServiceFiles.Configuration();config.GyroSmoothingMs=smoothing;ServiceFiles.SaveConfiguration(config);}
+        else if(ServiceCommands.GyroReconstructionMs(command) is int reconstruction) {
+            gyroReconstructionMs=reconstruction;
+            try {ServiceFiles.UpdateConfiguration(config=>config.GyroReconstructionMs=reconstruction);}
             catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {ServiceFiles.Log("Gyro smoothing not saved: "+ex.Message);}
         }
         else if(ServiceCommands.RumblePercent(command) is int percent) {
             rumblePercent=percent;
-            try {var config=ServiceFiles.Configuration();config.RumblePercent=percent;ServiceFiles.SaveConfiguration(config);}
+            try {ServiceFiles.UpdateConfiguration(config=>config.RumblePercent=percent);}
             catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {ServiceFiles.Log("Vibration strength not saved: "+ex.Message);}
         }
+    }
+
+    // The preset with this user's gyro calibration from service.json; an invalid one falls back to the preset.
+    private static BridgeSettings CalibratedSettings()
+    {
+        var settings=new BridgeSettings();
+        try {
+            var config=ServiceFiles.Configuration();
+            if(config.GyroBias is {Length:3} bias)settings.GyroBias=bias;
+            if(config.GyroCountsPerDps is double scale)settings.GyroCountsPerDps=scale;
+            if(config.GyroAlignXDegrees is double tilt)settings.GyroAlignXDegrees=tilt;
+            ButtonLearning.Validate(settings);
+            return settings;
+        } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException) {
+            ServiceFiles.Log("Gyro calibration not used; using the preset: "+ex.Message);return new BridgeSettings();
+        }
+    }
+    private static bool KeepCalibration(CalibrationChange change)
+    {
+        try {
+            ServiceFiles.UpdateConfiguration(config=>{
+                if(change.Reset){config.GyroBias=null;config.GyroCountsPerDps=null;config.GyroAlignXDegrees=null;}
+                if(change.Bias is {} bias)config.GyroBias=bias;
+                if(change.CountsPerDps is double scale)config.GyroCountsPerDps=scale;
+                if(change.AlignXDegrees is double tilt)config.GyroAlignXDegrees=tilt;
+            });
+            return true;
+        } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException) {ServiceFiles.Log("Gyro calibration not saved: "+ex.Message);return false;}
     }
 
     private static bool NexusRunning()
@@ -172,12 +211,12 @@ internal sealed class ControllerService : ServiceBase
             var config=ServiceFiles.Configuration();
             _=new SecurityIdentifier(config.OwnerSid);
             rumblePercent=Math.Clamp(config.RumblePercent,0,100);paused=false;
-            gyroSmoothingMs=ServiceCommands.GyroSmoothingSteps[ServiceCommands.GyroSmoothingCommand(config.GyroSmoothingMs)-ServiceCommands.GyroSmoothingBase];
+            gyroReconstructionMs=ServiceCommands.SnapReconstruction(config.GyroReconstructionMs??(int)new BridgeSettings().GyroReconstructionMilliseconds);
             var combo=new HoldCombo(PadButtons.View|PadButtons.Menu,2000);
             PhysicalHideLease.Recover();
             while(!stop.IsCancellationRequested) {
                 state.Connected=state.TelemetryFresh=state.VirtualController=false;state.Battery=null;state.Charging=false;state.Attention="";
-                state.Paused=paused;state.RumblePercent=rumblePercent;state.GyroSmoothingMs=gyroSmoothingMs;state.Pad=new();state.FastButtons=0;
+                state.Paused=paused;state.RumblePercent=rumblePercent;state.GyroReconstructionMs=gyroReconstructionMs;state.GyroCalibration=new();state.Pad=new();state.FastButtons=0;
                 while(padCommands.TryDequeue(out _)){ } // no session: nothing to apply them to
                 try {
                     if(!config.InputOnly) {
@@ -224,6 +263,7 @@ internal sealed class ControllerService : ServiceBase
                     try {
                         await using var session=new BridgeSession();
                         session.Log+=ServiceFiles.Log;
+                        session.Settings=CalibratedSettings();
                         try {
                             session.Start(device);bool requested=false;var started=Stopwatch.StartNew();
                             long nextOutputAttempt=0,nextNexusCheck=0;string outputError="";
@@ -235,8 +275,10 @@ internal sealed class ControllerService : ServiceBase
                                 }
                                 var s=session.Status;
                                 if(s.TelemetryPackets>0)received=true;
-                                session.RumblePercent=rumblePercent;session.GyroSmoothingMs=gyroSmoothingMs;state.GyroSmoothingMs=gyroSmoothingMs;
+                                session.RumblePercent=rumblePercent;session.GyroReconstructionMs=gyroReconstructionMs;state.GyroReconstructionMs=gyroReconstructionMs;
                                 while(padCommands.TryDequeue(out int padCommand))ServiceFiles.Log(session.PadCommand(padCommand));
+                                if(session.TakeCalibration() is {} change && !KeepCalibration(change))session.CalibrationNotSaved();
+                                state.GyroCalibration=session.Calibration;
                                 if(gyroDiagnostics && !session.GyroArmed)ServiceFiles.Log(session.PadCommand(ServiceCommands.GyroMeterOn));
                                 if(s.Input.HasTelemetry && combo.Observe(s.Input.Pad.Buttons,started.ElapsedMilliseconds)) {
                                     paused=!paused;ServiceFiles.Log(paused?"Paused with View + Menu.":"Resumed with View + Menu.");
@@ -293,7 +335,11 @@ internal sealed class ControllerService : ServiceBase
                                 if(started.Elapsed>TimeSpan.FromSeconds(45) && s.TelemetryPackets==0)throw new IOException("No GameSir telemetry within 45 seconds.");
                                 await Task.Delay(100,stop);
                             }
-                        } finally {await session.StopAsync();state.HiddenInstance="";}
+                        } finally {
+                            await session.StopAsync();state.HiddenInstance="";
+                            // A calibration that finished just before the session ended is still kept.
+                            if(session.TakeCalibration() is {} change)KeepCalibration(change);
+                        }
                     } finally {
                         if(!stop.IsCancellationRequested)Ended(gate.SessionEnded(received,hidingApplies));
                     }

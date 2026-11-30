@@ -21,11 +21,15 @@ public static class ServiceCommands
     public const int Pause=128,Resume=129,RumbleBase=140; // RumbleBase+0..10 = 0..100 %
     // Diagnostics: arm or disarm GyroTurnMeter, which logs each turn's raw gyro integral.
     public const int GyroMeterOn=200,GyroMeterOff=201;
-    // Gyro smoothing (GyroLag time constant): GyroSmoothingBase + index into GyroSmoothingSteps.
-    public const int GyroSmoothingBase=210;
-    public static readonly int[] GyroSmoothingSteps=[0,4,8,12,16,20,24,32,40,48];
-    public static int? GyroSmoothingMs(int command)=>command>=GyroSmoothingBase && command<GyroSmoothingBase+GyroSmoothingSteps.Length?GyroSmoothingSteps[command-GyroSmoothingBase]:null;
-    public static int GyroSmoothingCommand(int ms)=>GyroSmoothingBase+Array.IndexOf(GyroSmoothingSteps,GyroSmoothingSteps.MinBy(v=>Math.Abs(v-ms)));
+    // Gyro calibration: rest (bias), three 360 degree turns (scale, tilt), apply or cancel a proposal, reset to the preset.
+    public const int GyroRestCalibrate=202,GyroScaleCalibrate=203,GyroCalibrationApply=204,GyroCalibrationCancel=205,GyroCalibrationReset=206;
+    public static bool IsCalibration(int command)=>command is >=GyroRestCalibrate and <=GyroCalibrationReset;
+    // Gyro reconstruction lag (GyroReconstruction): GyroReconstructionBase + index into GyroReconstructionSteps.
+    public const int GyroReconstructionBase=210;
+    public static readonly int[] GyroReconstructionSteps=[0,2,4,6,8,12];
+    public static int? GyroReconstructionMs(int command)=>command>=GyroReconstructionBase && command<GyroReconstructionBase+GyroReconstructionSteps.Length?GyroReconstructionSteps[command-GyroReconstructionBase]:null;
+    public static int GyroReconstructionCommand(int ms)=>GyroReconstructionBase+Array.IndexOf(GyroReconstructionSteps,GyroReconstructionSteps.MinBy(v=>Math.Abs(v-ms)));
+    public static int SnapReconstruction(int ms)=>GyroReconstructionSteps.MinBy(v=>Math.Abs(v-ms));
     public static int? RumblePercent(int command)=>command is >=RumbleBase and <=RumbleBase+10?(command-RumbleBase)*10:null;
     public static int RumbleCommand(int percent)=>RumbleBase+Math.Clamp((percent+5)/10,0,10);
     // Both motors are packed as left (low 16 bits) and right (high 16 bits) strength.

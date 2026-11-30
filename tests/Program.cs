@@ -774,24 +774,81 @@ var tests = new (string Name, Action Body)[] {
         var text=d.Summary();
         True(text.Contains("gaps over 24 ms 2, over 40 ms 1")&&text.Contains("longest 50 ms")&&text.Contains("largest step 220 counts, 1 steps"));
     }),
-    ("The gyro follows each 62.5 Hz sample continuously instead of holding it, and keeps the total turn", () => {
-        var lag=new GyroLag();const double tau=8;
-        lag.Sample(new MotionState(0,0,0,0,0,0),0,tau);lag.Sample(new MotionState(1000,0,0,0,0,0),16,tau);
-        Equal((short)0,lag.Value(16,tau).GX);
-        var mid=lag.Value(24,tau).GX;True(mid is > 600 and < 650);   // 1 - e^-1 of the step after one time constant
-        True(lag.Value(32,tau).GX is > 850 and < 880);
-        // A constant turn: the integral over a long time differs from the input only by the lag (tau * rate).
-        var turn=new GyroLag();double sum=0;
-        for(int t=0;t<1600;t+=2){ if(t%16==0)turn.Sample(new MotionState(500,0,0,0,0,0),t,tau); sum+=turn.Value(t,tau).GX*0.002; }
-        True(Math.Abs(sum-500*1.6)<=500*tau/1000+5);
-        var held=new GyroLag();held.Sample(new MotionState(5,0,0,0,0,0),0,0);held.Sample(new MotionState(9,0,0,0,0,0),16,0);Equal((short)9,held.Value(16,0).GX);   // 0 = hold
+    ("Gyro reconstruction ramps to each sample over one period, then lags, and keeps the total turn", () => {
+        var linear=new GyroReconstruction();
+        linear.Sample(new MotionState(0,0,0,0,0,0),0,0);linear.Sample(new MotionState(1000,0,0,0,0,0),16,0);
+        Equal((short)0,linear.Value(16,0).GX);Equal((short)500,linear.Value(24,0).GX);Equal((short)1000,linear.Value(32,0).GX);Equal((short)1000,linear.Value(60,0).GX);
+        var step=new GyroReconstruction();const double tau=4;
+        step.Sample(new MotionState(0,0,0,0,0,0),0,tau);step.Sample(new MotionState(1000,0,0,0,0,0),16,tau);
+        True(step.Value(24,tau).GX is > 250 and < 400);                    // behind the ramp, never ahead of it
+        True(step.Value(16+16+12,tau).GX>=950);                            // 95 % by about D + 3 tau
+        // A constant turn starting and ending at rest keeps its total rotation.
+        var turn=new GyroReconstruction();double sum=0,input=0;
+        for(int t=0;t<3000;t+=2){
+            if(t%16==0){short v=(short)(t is >= 160 and < 1760?500:0);turn.Sample(new MotionState(v,0,0,0,0,0),t,tau);}
+            sum+=turn.Value(t,tau).GX*0.002;input+=(t is >= 160 and < 1760?500:0)*0.002;
+        }
+        True(Math.Abs(sum-input)<=input*0.001+1);
+        // A new sample mid-ramp continues from the current value instead of jumping.
+        var mid=new GyroReconstruction();mid.Sample(new MotionState(0,0,0,0,0,0),0,0);mid.Sample(new MotionState(1000,0,0,0,0,0),16,0);
+        mid.Sample(new MotionState(0,0,0,0,0,0),24,0);Equal((short)500,mid.Value(24,0).GX);
     }),
-    ("Gyro smoothing service codes map to their steps and never overlap other commands", () => {
-        foreach(int ms in ServiceCommands.GyroSmoothingSteps)Equal(ms,ServiceCommands.GyroSmoothingMs(ServiceCommands.GyroSmoothingCommand(ms)));
-        Equal(16,ServiceCommands.GyroSmoothingMs(ServiceCommands.GyroSmoothingCommand(15)));
-        True(ServiceCommands.GyroSmoothingMs(ServiceCommands.GyroSmoothingBase-1) is null && ServiceCommands.GyroSmoothingMs(ServiceCommands.GyroSmoothingBase+ServiceCommands.GyroSmoothingSteps.Length) is null);
-        var codes=Enumerable.Range(0,ServiceCommands.GyroSmoothingSteps.Length).Select(i=>ServiceCommands.GyroSmoothingBase+i).ToArray();
+    ("During a short telemetry gap the gyro is zero but gravity stays", () => {
+        var input=new InputState();var settings=new BridgeSettings();var frame=TelemetryFrame();
+        BinaryPrimitives.WriteInt16LittleEndian(frame.AsSpan(19),400);BinaryPrimitives.WriteInt16LittleEndian(frame.AsSpan(25),8192);
+        input.Accept(frame,0);True(input.Snapshot(10,settings).Motion.GZ!=0);
+        var gap=input.Snapshot(80,settings).Motion;
+        Equal((short)0,gap.GX);Equal((short)0,gap.GY);Equal((short)0,gap.GZ);Equal((short)16384,gap.AZ);
+    }),
+    ("Rest calibration averages two still seconds and starts again after movement", () => {
+        var rest=new GyroRestCalibration();rest.Start();(double[] Bias,CalibrationIssue Issue)? result=null;long t=0;
+        for(int i=0;i<60;i++)result??=rest.Sample(3,-2,1,0,8192,0,t+=16,8192);
+        result??=rest.Sample(300,0,0,0,8192,0,t+=16,8192);                // a bump: the window restarts
+        True(result is null);
+        for(int i=0;i<GyroRestCalibration.Samples-1;i++){True(rest.Sample(3,-2,1,0,8192,0,t+=16,8192) is null);}
+        result=rest.Sample(3,-2,1,0,8192,0,t+=16,8192);
+        True(result is {Issue:CalibrationIssue.None});True(result!.Value.Bias.SequenceEqual(new double[]{3,-2,1}));True(!rest.Active);
+        var tilted=new GyroRestCalibration();tilted.Start();result=null;t=0;
+        for(int i=0;i<1000 && result is null;i++)result=tilted.Sample(0,0,0,0,6000,0,t+=16,8192);   // 0.73 g: not flat
+        True(result is {Issue:CalibrationIssue.Timeout});
+        var drifting=new GyroRestCalibration();drifting.Start();result=null;t=0;
+        for(int i=0;i<200 && result is null;i++)result=drifting.Sample(90,0,0,0,8192,0,t+=16,8192);
+        True(result is {Issue:CalibrationIssue.BiasTooLarge});
+    }),
+    ("Three flat 360 degree turns propose the median scale and tilt; bad turns are refused", () => {
+        var scale=new GyroScaleCalibration();
+        True(scale.Add([16,-5060,-723]) is null);True(scale.Add([17,-5075,-725]) is null);
+        var proposal=scale.Add([11,-5130,-729]);
+        True(proposal is {Issue:CalibrationIssue.None});
+        True(Math.Abs(proposal!.Value.Scale-Math.Sqrt(5075.0*5075+725*725+17*17)/360)<0.001);True(Math.Abs(proposal.Value.Tilt-8.13)<0.05);
+        True(scale.Add([3000,-500,100]) is {Issue:CalibrationIssue.NotFlat});Equal(0,scale.Count);
+        scale.Add([0,-5068,-724]);scale.Add([0,-4500,-640]);True(scale.Add([0,-5068,-724]) is {Issue:CalibrationIssue.Inconsistent});
+        scale.Add([0,-2534,-362]);scale.Add([0,-2534,-362]);True(scale.Add([0,-2534,-362]) is {Issue:CalibrationIssue.OutOfRange});   // a half turn
+    }),
+    ("Re-arming the turn meter drops a turn that was cut short", () => {
+        var meter=new GyroTurnMeter{Armed=true};long t=0;
+        for(int i=0;i<60;i++)meter.Sample(0,0,0,0,8192,0,t+=16);
+        for(int i=0;i<40;i++)meter.Sample(0,-1440,0,0,8192,0,t+=16);      // half a turn, then cancelled
+        meter.Armed=false;meter.Armed=true;string? report=null;
+        for(int i=0;i<200;i++)report??=meter.Sample(0,0,0,0,8192,0,t+=16);
+        True(report is null && meter.FlatTurn is null);
+    }),
+    ("The turn meter keeps the integral of flat turns for the calibration", () => {
+        var meter=new GyroTurnMeter{Armed=true};long t=0;
+        for(int i=0;i<60;i++)meter.Sample(0,0,0,0,8192,0,t+=16);
+        for(int i=0;i<100;i++)meter.Sample(0,-1440,-200,0,8192,0,t+=16);
+        for(int i=0;i<80;i++)meter.Sample(0,0,0,0,8192,0,t+=16);
+        True(meter.FlatTurn is {Length:3} turn && turn[1] < -2000 && turn[2] < 0);
+    }),
+    ("Gyro reconstruction and calibration service codes map correctly and never overlap", () => {
+        foreach(int ms in ServiceCommands.GyroReconstructionSteps)Equal(ms,ServiceCommands.GyroReconstructionMs(ServiceCommands.GyroReconstructionCommand(ms)));
+        Equal(12,ServiceCommands.SnapReconstruction(16));Equal(4,ServiceCommands.SnapReconstruction((int)new BridgeSettings().GyroReconstructionMilliseconds));
+        True(ServiceCommands.GyroReconstructionSteps.Contains((int)new BridgeSettings().GyroReconstructionMilliseconds));
+        var codes=Enumerable.Range(0,ServiceCommands.GyroReconstructionSteps.Length).Select(i=>ServiceCommands.GyroReconstructionBase+i)
+            .Concat(Enumerable.Range(ServiceCommands.GyroRestCalibrate,5)).ToArray();
+        Equal(codes.Length,codes.Distinct().Count());
         True(codes.All(c=>c<=255 && PadCommands.Parse(c) is null && c!=PadCommands.Refresh && c!=ServiceCommands.GyroMeterOn && c!=ServiceCommands.GyroMeterOff && ServiceCommands.RumblePercent(c) is null));
+        True(Enumerable.Range(ServiceCommands.GyroRestCalibrate,5).All(ServiceCommands.IsCalibration) && !ServiceCommands.IsCalibration(ServiceCommands.GyroMeterOff));
     }),
     ("Controller setting service codes are unique user codes that do not overlap other commands", () => {
         var codes=PadCommands.Codes.ToArray();
@@ -804,7 +861,7 @@ var tests = new (string Name, Action Body)[] {
     }),
     ("Gyro conversion removes bias, uses physical scales and clamps", () => {
         var s=new BridgeSettings { GyroCountsPerDps=16, GyroBias=[16,0,0], GyroAlignXDegrees=0 };
-        Throws(()=>ButtonLearning.Validate(new BridgeSettings{GyroSmoothingMilliseconds=-1}));
+        Throws(()=>ButtonLearning.Validate(new BridgeSettings{GyroReconstructionMilliseconds=-1}));
         // Flat on a table: gravity on G7 Y, a turn on G7 Y; Triton wants both on Z and roll negated on Y.
         var t=new Telemetry(32,48,16,0,8192,0,50,false,default,TelemetryFrame());
         var m=MotionConversion.Convert(t,s);
