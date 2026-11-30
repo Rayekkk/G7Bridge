@@ -34,8 +34,8 @@ public static class PolishText
         ["Check for updates when the app starts (once a day)"] = "Sprawdzaj przy uruchomieniu (raz dziennie)",
         ["Check now"] = "Sprawdź teraz",
         ["Download and install"] = "Pobierz i zainstaluj",
-        ["Updates come from the GitHub releases of Rayekkk/G7Bridge. The installer is checked against the published SHA-256 before it starts."] =
-            "Aktualizacje pochodzą z wydań Rayekkk/G7Bridge na GitHubie. Przed uruchomieniem instalator jest sprawdzany z opublikowaną sumą SHA-256.",
+        ["Updates come from the GitHub releases of {0}. The installer is checked against the published SHA-256 before it starts."] =
+            "Aktualizacje pochodzą z wydań {0} na GitHubie. Przed uruchomieniem instalator jest sprawdzany z opublikowaną sumą SHA-256.",
         ["Diagnostics"] = "Diagnostyka",
         ["Open log folder"] = "Otwórz folder logów",
         ["Diagnostics contain device identifiers and recent service messages; review them before sharing."] = "Diagnostyka zawiera identyfikatory urządzeń i ostatnie komunikaty usługi; przejrzyj ją przed udostępnieniem.",
@@ -151,7 +151,7 @@ public static class PolishText
         ["{0} ms (fastest)"] = "{0} ms (najszybciej)",
         ["{0} ms (default)"] = "{0} ms (domyślnie)",
         ["{0} ms (smoothest)"] = "{0} ms (najpłynniej)",
-        ["Over the 2.4 GHz receiver the G7 Pro reports gyro 62.5 times a second. The bridge turns each sample into steady motion over one sample period (16 ms, less on a cable), plus this extra smoothing. More is steadier but reacts later."] = "Przez odbiornik 2.4 GHz G7 Pro podaje gyro 62,5 razy na sekundę. Mostek zamienia każdą próbkę w płynny ruch w ciągu jednego okresu próbki (16 ms, na kablu mniej) i dodaje to wygładzanie. Więcej daje stabilniejszy ruch, ale z większym opóźnieniem.",
+        ["The G7 Pro reports gyro 62.5 times a second, over the 2.4 GHz receiver and the USB cable alike. The bridge turns each sample into steady motion over one sample period (16 ms), plus this extra smoothing. More is steadier but reacts later."] = "G7 Pro podaje gyro 62,5 razy na sekundę, tak samo przez odbiornik 2.4 GHz, jak i po kablu USB. Mostek zamienia każdą próbkę w płynny ruch w ciągu jednego okresu próbki (16 ms) i dodaje to wygładzanie. Więcej daje stabilniejszy ruch, ale z większym opóźnieniem.",
         ["Gyro calibration"] = "Kalibracja gyro",
         ["The calibration works now but could not be saved, so it is lost when the bridge restarts. Save diagnostics for details."] = "Kalibracja działa teraz, ale nie dało się jej zapisać, więc zniknie po ponownym uruchomieniu mostka. Szczegóły zapisze Zapisz diagnostykę.",
         ["Calibrate at rest"] = "Kalibruj w spoczynku",

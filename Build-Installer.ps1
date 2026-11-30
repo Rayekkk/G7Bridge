@@ -20,6 +20,8 @@ if (-not $CompilerPath -or -not (Test-Path -LiteralPath $CompilerPath)) {
 }
 [xml]$properties = Get-Content -LiteralPath (Join-Path $projectRoot 'Directory.Build.props')
 $version = [string]$properties.Project.PropertyGroup.Version
+# The updater expects G7InputBridge-<major.minor.patch>-Setup-x64.exe for tag v<major.minor.patch>.
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Version in Directory.Build.props must be major.minor.patch (for example 1.0.0), not '$version'." }
 $package = Join-Path $projectRoot 'artifacts\package'
 & $CompilerPath ('/DAppVersion='+$version) ('/DPackageDir='+$package) (Join-Path $projectRoot 'installer\G7Bridge.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }

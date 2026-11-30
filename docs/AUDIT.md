@@ -1,4 +1,4 @@
-# Audyt G7Bridge (fork Rayekkk/G7Bridge, commit 5e8b3a1, wersja 1.3.0-rc.2)
+# Audyt G7Bridge (fork Rayekkk/G7InputBridge, commit 5e8b3a1, wersja 1.3.0-rc.2)
 
 **Co robi repo:** G7Bridge to aplikacja z ikoną w zasobniku plus usługa Windows działająca na koncie LocalSystem. Usługa czyta pada GameSir G7 Pro przez odbiornik 2.4 GHz (Microsoft GameInput i natywny kanał producenta GIP, w tym gyro). Następnie wystawia wirtualny „Steam Controller 2026” przez HIDMaestro i usbip-win2, a fizycznego pada ukrywa przed grami za pomocą HidHide.
 **Założone obciążenie:** jeden użytkownik, jeden pad, sesje grania trwające godziny.

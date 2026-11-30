@@ -7,7 +7,9 @@ public sealed record ReleaseInfo(Version Version,string Tag,string InstallerName
 // Pure parts of the GitHub release updater: no network, so they are unit tested.
 public static class UpdateCheck
 {
-    public const string Repository="Rayekkk/G7Bridge";
+    public const string Repository="Rayekkk/G7InputBridge";
+    // Every URL of an accepted release must point into this repository's releases.
+    private static string ReleasePrefix=>$"https://github.com/{Repository}/releases/";
     public static Uri LatestReleaseApi=>new($"https://api.github.com/repos/{Repository}/releases/latest");
     public static Uri ReleasesPage=>new($"https://github.com/{Repository}/releases");
     private const string InstallerPrefix="G7InputBridge-",InstallerSuffix="-Setup-x64.exe";
@@ -32,15 +34,16 @@ public static class UpdateCheck
         if(Bool(root,"draft") || Bool(root,"prerelease"))return null;
         var tag=Text(root,"tag_name");
         if(ParseTag(tag) is not { } version)return null;
-        if(!Uri.TryCreate(Text(root,"html_url"),UriKind.Absolute,out var page) || page.Scheme!=Uri.UriSchemeHttps)return null;
+        if(!Uri.TryCreate(Text(root,"html_url"),UriKind.Absolute,out var page) || !FromRepository(page))return null;
+        // The installer must carry the tag's version, e.g. v1.0.0 -> G7InputBridge-1.0.0-Setup-x64.exe.
+        string expected=InstallerPrefix+version.ToString(3)+InstallerSuffix;
         string? name=null;Uri? installer=null,sums=null;
         if(root.TryGetProperty("assets",out var assets) && assets.ValueKind==JsonValueKind.Array)
             foreach(var asset in assets.EnumerateArray()) {
                 var assetName=Text(asset,"name");
-                if(!Uri.TryCreate(Text(asset,"browser_download_url"),UriKind.Absolute,out var url) || url.Scheme!=Uri.UriSchemeHttps)continue;
+                if(!Uri.TryCreate(Text(asset,"browser_download_url"),UriKind.Absolute,out var url) || !FromRepository(url))continue;
                 if(assetName.Equals("SHA256SUMS.txt",StringComparison.OrdinalIgnoreCase))sums=url;
-                else if(assetName.StartsWith(InstallerPrefix,StringComparison.OrdinalIgnoreCase) && assetName.EndsWith(InstallerSuffix,StringComparison.OrdinalIgnoreCase)
-                    && assetName.IndexOfAny(Path.GetInvalidFileNameChars())<0) {name=assetName;installer=url;}
+                else if(assetName.Equals(expected,StringComparison.OrdinalIgnoreCase)) {name=assetName;installer=url;}
             }
         return name is null || installer is null?null:new(version,tag,name,installer,sums,page,Text(root,"body"));
     }
@@ -58,6 +61,7 @@ public static class UpdateCheck
         return null;
     }
 
+    private static bool FromRepository(Uri url)=>url.Scheme==Uri.UriSchemeHttps && url.AbsoluteUri.StartsWith(ReleasePrefix,StringComparison.OrdinalIgnoreCase);
     private static string Text(JsonElement e,string name)=>e.TryGetProperty(name,out var v) && v.ValueKind==JsonValueKind.String?v.GetString()??"":"";
     private static bool Bool(JsonElement e,string name)=>e.TryGetProperty(name,out var v) && v.ValueKind==JsonValueKind.True;
 }

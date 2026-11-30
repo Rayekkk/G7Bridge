@@ -645,17 +645,23 @@ var tests = new (string Name, Action Body)[] {
     }),
     ("A GitHub release yields its x64 installer and checksum file over HTTPS only", () => {
         const string json="""
-        {"tag_name":"v1.1.0","html_url":"https://github.com/Rayekkk/G7Bridge/releases/tag/v1.1.0","draft":false,"prerelease":false,"body":"Notes",
-         "assets":[{"name":"G7InputBridge-1.1.0-Setup-x64.exe","browser_download_url":"https://github.com/Rayekkk/G7Bridge/releases/download/v1.1.0/G7InputBridge-1.1.0-Setup-x64.exe"},
-                   {"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/Rayekkk/G7Bridge/releases/download/v1.1.0/SHA256SUMS.txt"},
+        {"tag_name":"v1.1.0","html_url":"https://github.com/Rayekkk/G7InputBridge/releases/tag/v1.1.0","draft":false,"prerelease":false,"body":"Notes",
+         "assets":[{"name":"G7InputBridge-1.1.0-Setup-x64.exe","browser_download_url":"https://github.com/Rayekkk/G7InputBridge/releases/download/v1.1.0/G7InputBridge-1.1.0-Setup-x64.exe"},
+                   {"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/Rayekkk/G7InputBridge/releases/download/v1.1.0/SHA256SUMS.txt"},
                    {"name":"Other.zip","browser_download_url":"https://github.com/x/y"}]}
         """;
         var release=UpdateCheck.Parse(json)!;
         Equal(new Version(1,1,0),release.Version);Equal("G7InputBridge-1.1.0-Setup-x64.exe",release.InstallerName);True(release.ChecksumsUrl is not null);
         True(UpdateCheck.Parse(json.Replace("\"draft\":false","\"draft\":true")) is null);
         True(UpdateCheck.Parse(json.Replace("\"prerelease\":false","\"prerelease\":true")) is null);
-        True(UpdateCheck.Parse(json.Replace("https://github.com/Rayekkk/G7Bridge/releases/download/v1.1.0/G7InputBridge","http://example.com/G7InputBridge")) is null);
+        True(UpdateCheck.Parse(json.Replace("https://github.com/Rayekkk/G7InputBridge/releases/download/v1.1.0/G7InputBridge","http://example.com/G7InputBridge")) is null);
         True(UpdateCheck.Parse("""{"tag_name":"v1.1.0","html_url":"https://github.com/a","assets":[]}""") is null);
+        // Only this repository's releases, and only the installer that carries the tag's version.
+        True(UpdateCheck.Parse(json.Replace("Rayekkk/G7InputBridge/releases/download","someone/G7InputBridge/releases/download")) is null);
+        True(UpdateCheck.Parse(json.Replace("Rayekkk/G7InputBridge/releases/tag","Rayekkk/G7Bridge/releases/tag")) is null);
+        True(UpdateCheck.Parse(json.Replace("\"name\":\"G7InputBridge-1.1.0-Setup-x64.exe\"","\"name\":\"G7InputBridge-1.0.9-Setup-x64.exe\"")) is null);
+        True(UpdateCheck.Parse(json.Replace("\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"https://github.com/Rayekkk/","\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"https://github.com/evil/"))!.ChecksumsUrl is null);
+        Equal("https://api.github.com/repos/Rayekkk/G7InputBridge/releases/latest",UpdateCheck.LatestReleaseApi.AbsoluteUri);
     }),
     ("The checksum file is matched to the installer by exact name", () => {
         string hash=new string('a',64),sums=hash+"  G7InputBridge-1.1.0-Setup-x64.exe\r\n"+new string('b',64)+"  Other.exe\n";
