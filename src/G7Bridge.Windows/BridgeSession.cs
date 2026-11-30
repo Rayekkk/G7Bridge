@@ -167,7 +167,7 @@ internal sealed class BridgeSession : IAsyncDisposable
                     var current=input.Snapshot(now,settings);
                     // Microseconds, wrapping at 32 bits; Elapsed.Ticks avoids the multiply overflow after ~10 days.
                     // An output failure drops only the virtual controller; the service recreates it.
-                    try {steam?.Submit(current,unchecked((uint)(clock.Elapsed.Ticks/10)),latest);}
+                    try {steam?.Submit(current,unchecked((uint)(clock.Elapsed.Ticks/10)),latest);if(steam is not null && gyroMeter.Armed)motionDiagnostics.Report(now);}
                     catch(Exception ex) when(ex is not OperationCanceledException) {failedOutput=steam;steam=null;outputError=ex.Message;}
                     desiredRumble=current.HasTelemetry?ServiceCommands.ScaleRumble(steam?.CurrentRumble??0,RumblePercent):0;
                 }

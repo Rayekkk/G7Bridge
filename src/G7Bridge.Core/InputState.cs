@@ -10,10 +10,9 @@ public sealed class InputState
     private PadState? gamepad;
     private long telemetryTime,gamepadTime;
     private readonly GyroOrientation orientation=new();
-    private readonly GyroSmoothing smoothing=new();
-    private Telemetry? smoothedFrom;
-    private long smoothedAt=-1;
-    private MotionState smoothed;
+    private readonly GyroLag lag=new();
+    private Telemetry? laggedFrom;
+    private long laggedAt=-1;
     // Telemetry arrives about every 16 ms; this tolerates one or two lost samples.
     public const long MotionFreshMilliseconds=40;
     public const long LinkLostMilliseconds=500;
@@ -71,42 +70,49 @@ public sealed class InputState
             // Gyro is a rate that Steam integrates over time: repeating a stale sample for the
             // whole 150 ms button window would keep turning the camera after a dropout.
             if(milliseconds-telemetryTime<=MotionFreshMilliseconds) {
-                // Once per G7 sample: snapshots repeat it at the output rate.
-                if(!ReferenceEquals(smoothedFrom,telemetry)) {
-                    if(smoothedAt<0 || telemetryTime-smoothedAt>MotionFreshMilliseconds)smoothing.Reset();
-                    smoothed=smoothing.Apply(MotionConversion.Convert(telemetry,settings),settings.GyroSmoothingDps*16.384);
-                    smoothedFrom=telemetry;smoothedAt=telemetryTime;
-                    orientation.Update(smoothed,telemetryTime);
+                // A new G7 sample restarts the lag; every snapshot (each report to Steam) evaluates it.
+                if(!ReferenceEquals(laggedFrom,telemetry)) {
+                    if(laggedAt<0 || telemetryTime-laggedAt>MotionFreshMilliseconds)lag.Reset();
+                    lag.Sample(MotionConversion.Convert(telemetry,settings),telemetryTime,settings.GyroSmoothingMilliseconds);
+                    laggedFrom=telemetry;laggedAt=telemetryTime;
                 }
-                motion=smoothed;
+                motion=lag.Value(milliseconds,settings.GyroSmoothingMilliseconds);
+                orientation.Update(motion,milliseconds);
             }
         }
         return new(pad,motion,motionFresh,padFresh,orientation.Value);
     }
-    public void Reset() { telemetry=null;gamepad=null;ExpectTelemetry=true;orientation.Reset();smoothing.Reset();smoothedFrom=null;smoothedAt=-1;FastAllowed=Demoted=0;windowsButtons=0;Array.Clear(windowsChangedAt); }
+    public void Reset() { telemetry=null;gamepad=null;ExpectTelemetry=true;orientation.Reset();lag.Reset();laggedFrom=null;laggedAt=-1;FastAllowed=Demoted=0;windowsButtons=0;Array.Clear(windowsChangedAt); }
 }
 
-// The G7's telemetry carries unfiltered 62.5 Hz gyro samples. Its own gyro-to-stick output, recorded
-// next to them, matches their three-sample average (rms error 9 counts against 20 unfiltered), so the
-// same average is applied here. Soft tiering keeps it for slow turns only: above the threshold the
-// sample passes unchanged and without delay, and the total rotation is always preserved.
-public sealed class GyroSmoothing
+// The G7 sends gyro at 62.5 Hz. Holding each sample for 16 ms gives Steam a staircase; the
+// controller's own gyro-to-stick output instead follows the samples with a first-order lag that it
+// evaluates at every report. This does the same at every report to Steam. Fitted to the recorded
+// controller output (trace with Nexus gyro-to-stick): 8 ms matches it best at our sample arrival.
+public sealed class GyroLag
 {
-    private readonly double[,] history = new double[2, 3];
-    public MotionState Apply(MotionState m, double thresholdCounts)
+    private MotionState target;
+    private double x, y, z;
+    private long since;
+    private bool active;
+    public void Reset() => active = false;
+    public void Sample(MotionState raw, long now, double tau)
     {
-        if (thresholdCounts <= 0) return m;
-        double magnitude = Math.Sqrt((double)m.GX * m.GX + (double)m.GY * m.GY + (double)m.GZ * m.GZ);
-        double direct = Math.Clamp((magnitude - thresholdCounts / 2) / (thresholdCounts / 2), 0, 1);
-        double[] g = [m.GX, m.GY, m.GZ], output = new double[3];
-        for (int k = 0; k < 3; k++) {
-            double slow = g[k] * (1 - direct);
-            output[k] = g[k] * direct + (slow + history[0, k] + history[1, k]) / 3;
-            history[1, k] = history[0, k]; history[0, k] = slow;
-        }
-        return m with { GX = Round(output[0]), GY = Round(output[1]), GZ = Round(output[2]) };
+        if (active) (x, y, z) = At(now, tau, out _);
+        else (x, y, z) = (raw.GX, raw.GY, raw.GZ);
+        target = raw; since = now; active = true;
     }
-    public void Reset() => Array.Clear(history);
+    public MotionState Value(long now, double tau)
+    {
+        if (!active) return default;
+        var (vx, vy, vz) = At(now, tau, out _);
+        return target with { GX = Round(vx), GY = Round(vy), GZ = Round(vz) };
+    }
+    private (double, double, double) At(long now, double tau, out double weight)
+    {
+        weight = tau <= 0 ? 0 : Math.Exp(-Math.Max(0, now - since) / tau);
+        return (target.GX + (x - target.GX) * weight, target.GY + (y - target.GY) * weight, target.GZ + (z - target.GZ) * weight);
+    }
     private static short Round(double v) => (short)Math.Clamp(Math.Round(v), short.MinValue, short.MaxValue);
 }
 
@@ -116,8 +122,11 @@ public sealed class GyroOrientation
     private long? previous;
     public void Update(MotionState motion,long milliseconds)
     {
-        var old=previous;previous=milliseconds;
-        if(old is null || milliseconds<=old || milliseconds-old>150) return;
+        var old=previous;
+        // Snapshots come from the session and from Status; an earlier time must not rewind the clock.
+        if(old is not null && milliseconds<=old) return;
+        previous=milliseconds;
+        if(old is null || milliseconds-old>150) return;
         double dt=(milliseconds-old.Value)/1000.0;
         var velocity=new Vector3(motion.GX,motion.GY,motion.GZ)*(float)(Math.PI/(180*16.384));
         float speed=velocity.Length();
@@ -213,8 +222,8 @@ public sealed class GyroTurnMeter
 public sealed class MotionDiagnostics
 {
     public const int SlowCounts = 430, StepCounts = 100;   // about 30 and 7 degrees/second
-    private long last = -1, longest;
-    private int samples, over24, over40, slow, steps, largestStep;
+    private long last = -1, longest, lastReport = -1, longestReport;
+    private int samples, over24, over40, slow, steps, largestStep, reportsOver10;
     private short previous;
     public void Sample(short yaw, long now)
     {
@@ -229,7 +238,13 @@ public sealed class MotionDiagnostics
         }
         last = now; previous = yaw; samples++;
     }
+    // Each report to Steam; a gap here freezes the camera even when the gyro stream is fine.
+    public void Report(long now)
+    {
+        if (lastReport >= 0) { long gap = now - lastReport; longestReport = Math.Max(longestReport, gap); if (gap > 10) reportsOver10++; }
+        lastReport = now;
+    }
     public string Summary() => FormattableString.Invariant(
-        $"Gyro timing: {samples} samples, gaps over 24 ms {over24}, over 40 ms {over40} (sent as no rotation), longest {longest} ms; slow turning: {slow} samples, largest step {largestStep} counts, {steps} steps over {StepCounts} counts.");
-    public void Reset() { samples = over24 = over40 = slow = steps = largestStep = 0; longest = 0; }
+        $"Gyro timing: {samples} samples, gaps over 24 ms {over24}, over 40 ms {over40} (sent as no rotation), longest {longest} ms; reports to Steam: gaps over 10 ms {reportsOver10}, longest {longestReport} ms; slow turning: {slow} samples, largest step {largestStep} counts, {steps} steps over {StepCounts} counts.");
+    public void Reset() { samples = over24 = over40 = slow = steps = largestStep = reportsOver10 = 0; longest = longestReport = 0; }
 }

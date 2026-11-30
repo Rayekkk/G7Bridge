@@ -681,7 +681,7 @@ var tests = new (string Name, Action Body)[] {
             Equal((byte)4,command[0]);banks.Add(command[1]);
             pad.Accept(PadAnswer(0x05,command.Skip(1).Concat(new byte[command[4]]).ToArray()));
         }
-        True(banks.SequenceEqual(new byte[]{2,2,2,2,5,5,5,5,2}));
+        True(banks.SequenceEqual(new byte[]{2,2,2,2,5,5,5,5,2,2,2}));
         var info=pad.Info;True(info.ButtonsChecked);Equal(ButtonRace.Standard,info.FastButtons);Equal(PadAccess.Ready,info.Access);Equal("2.4.4",info.Firmware);Equal(2,info.Profile);
         Equal(1,info.ReportRate);Equal(75,info.VibrationLeft);Equal(75,info.VibrationRight);Equal(1,info.DockAuto);Equal(10,info.SleepMinutes);Equal(100,info.DockLight);
     }),
@@ -774,14 +774,17 @@ var tests = new (string Name, Action Body)[] {
         var text=d.Summary();
         True(text.Contains("gaps over 24 ms 2, over 40 ms 1")&&text.Contains("longest 50 ms")&&text.Contains("largest step 220 counts, 1 steps"));
     }),
-    ("Slow gyro samples are averaged over three while fast turns pass unchanged and the total turn is kept", () => {
-        var smoothing=new GyroSmoothing();double threshold=new BridgeSettings().GyroSmoothingDps*16.384;
-        short[] zigzag=[-123,33,-134,35,-120,30,0,0];var output=zigzag.Select(v=>smoothing.Apply(new MotionState(v,0,0,0,0,0),threshold).GX).ToArray();
-        True(output.Skip(2).Take(4).All(v=>v is >-80 and <-15));   // the flips of sign are gone
-        True(Math.Abs(output.Sum(v=>(int)v)-zigzag.Sum(v=>(int)v))<=3);   // nothing lost
-        smoothing.Reset();
-        Equal((short)2000,smoothing.Apply(new MotionState(2000,0,0,0,0,0),threshold).GX);   // 122 deg/s: direct
-        Equal((short)50,new GyroSmoothing().Apply(new MotionState(50,0,0,0,0,0),0).GX);    // 0 = off
+    ("The gyro follows each 62.5 Hz sample continuously instead of holding it, and keeps the total turn", () => {
+        var lag=new GyroLag();const double tau=8;
+        lag.Sample(new MotionState(0,0,0,0,0,0),0,tau);lag.Sample(new MotionState(1000,0,0,0,0,0),16,tau);
+        Equal((short)0,lag.Value(16,tau).GX);
+        var mid=lag.Value(24,tau).GX;True(mid is > 600 and < 650);   // 1 - e^-1 of the step after one time constant
+        True(lag.Value(32,tau).GX is > 850 and < 880);
+        // A constant turn: the integral over a long time differs from the input only by the lag (tau * rate).
+        var turn=new GyroLag();double sum=0;
+        for(int t=0;t<1600;t+=2){ if(t%16==0)turn.Sample(new MotionState(500,0,0,0,0,0),t,tau); sum+=turn.Value(t,tau).GX*0.002; }
+        True(Math.Abs(sum-500*1.6)<=500*tau/1000+5);
+        var held=new GyroLag();held.Sample(new MotionState(5,0,0,0,0,0),0,0);held.Sample(new MotionState(9,0,0,0,0,0),16,0);Equal((short)9,held.Value(16,0).GX);   // 0 = hold
     }),
     ("Controller setting service codes are unique user codes that do not overlap other commands", () => {
         var codes=PadCommands.Codes.ToArray();
@@ -794,7 +797,7 @@ var tests = new (string Name, Action Body)[] {
     }),
     ("Gyro conversion removes bias, uses physical scales and clamps", () => {
         var s=new BridgeSettings { GyroCountsPerDps=16, GyroBias=[16,0,0], GyroAlignXDegrees=0 };
-        Throws(()=>ButtonLearning.Validate(new BridgeSettings{GyroSmoothingDps=-1}));
+        Throws(()=>ButtonLearning.Validate(new BridgeSettings{GyroSmoothingMilliseconds=-1}));
         // Flat on a table: gravity on G7 Y, a turn on G7 Y; Triton wants both on Z and roll negated on Y.
         var t=new Telemetry(32,48,16,0,8192,0,50,false,default,TelemetryFrame());
         var m=MotionConversion.Convert(t,s);

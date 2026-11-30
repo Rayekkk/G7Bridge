@@ -18,6 +18,9 @@ public sealed record PadInfo
     public int DockLight { get; init; } = -1;
     public int DockAuto { get; init; } = -1;
     public int SleepMinutes { get; init; } = -1;
+    // The profile's Aim and Tilt motion records (0x19C and 0x1BE, 0x22 bytes each), as hex.
+    public string MotionAim { get; init; } = "";
+    public string MotionTilt { get; init; } = "";
     // Standard buttons that no remap in the controller touches (PadButtonTables).
     public bool ButtonsChecked { get; init; }
     public PadButtons FastButtons { get; init; }
@@ -26,7 +29,8 @@ public sealed record PadInfo
 public static class PadProtocol
 {
     public const byte FirmwareSelector = 0x09, ProfileSelector = 0x0B, DockBank = 0x20;
-    public const ushort ProfileBlock = 0x20, DockBlock = 0x1F6, DockLightInUse = 0x1F8;
+    public const ushort ProfileBlock = 0x20, DockBlock = 0x1F6, DockLightInUse = 0x1F8, MotionAim = 0x19C, MotionTilt = 0x1BE;
+    public const byte MotionRecordLength = 0x22;
     public static readonly int[] Levels = [0, 25, 50, 75, 100];
     public static readonly int[] SleepChoices = [5, 10, 20];
 
@@ -180,7 +184,12 @@ public sealed class PadConfigurator
         AskTable(() => PadButtonTables.ShiftBank, shiftTable);
         Ask(() => Info.Profile is >= 1 and <= 4 ? PadProtocol.Read((byte)Info.Profile, PadButtonTables.StickModes, 0x21) : null,
             d => Info = Info with { ButtonsChecked = true, FastButtons = PadButtonTables.Fast(profileTable, shiftTable, dpadSwapped, d[0], d[0x20]) });
-        finished = () => $"Controller settings read: firmware {Info.Firmware}, profile {Info.Profile}; buttons read directly from Windows: {Info.FastButtons}.";
+        // Diagnostics only, last so an unanswered read cannot cost the button check above.
+        Ask(() => Info.Profile is >= 1 and <= 4 ? PadProtocol.Read((byte)Info.Profile, PadProtocol.MotionAim, PadProtocol.MotionRecordLength) : null,
+            d => Info = Info with { MotionAim = Convert.ToHexString(d) });
+        Ask(() => Info.Profile is >= 1 and <= 4 ? PadProtocol.Read((byte)Info.Profile, PadProtocol.MotionTilt, PadProtocol.MotionRecordLength) : null,
+            d => Info = Info with { MotionTilt = Convert.ToHexString(d) });
+        finished = () => $"Controller settings read: firmware {Info.Firmware}, profile {Info.Profile}; buttons read directly from Windows: {Info.FastButtons}; motion Aim {Info.MotionAim}, Tilt {Info.MotionTilt}.";
     }
 
     // False while another operation runs; the caller asks again later.
