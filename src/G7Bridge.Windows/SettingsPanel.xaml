@@ -41,6 +41,12 @@
                                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                             <ComboBox x:Name="Vibration" DockPanel.Dock="Left" MinWidth="110" IsEnabled="False"/>
                         </DockPanel>
+                        <DockPanel LastChildFill="False" Margin="0,12,0,0">
+                            <TextBlock x:Name="SmoothingLabel" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,12,0"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <ComboBox x:Name="Smoothing" DockPanel.Dock="Left" MinWidth="110" IsEnabled="False"/>
+                        </DockPanel>
+                        <TextBlock x:Name="SmoothingNote" Style="{StaticResource Note}"/>
                         <Button x:Name="Rumble" HorizontalAlignment="Left" Padding="14,6" Margin="0,12,0,0" IsEnabled="False"/>
                         <TextBlock x:Name="RumbleResult" Style="{StaticResource Note}"/>
                     </StackPanel>

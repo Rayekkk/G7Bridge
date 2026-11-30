@@ -97,6 +97,8 @@ public partial class MainWindow : Window
     internal int? RumblePercent=>ServiceLive?last!.RumblePercent:null;
     internal bool CanTestRumble=>!previewMode && !busy && !rumbleBusy && Ready && controller?.Observation.CanRumble==true;
     internal Task SetVibrationAsync(int percent)=>SendCommand(ServiceCommands.RumbleCommand(percent));
+    internal int? GyroSmoothingMs=>ServiceLive?last!.GyroSmoothingMs:null;
+    internal Task SetGyroSmoothingAsync(int ms)=>SendCommand(ServiceCommands.GyroSmoothingCommand(ms));
     internal PadInfo? Pad=>ServiceLive && last!.TelemetryFresh?last.Pad:null;
     internal Task SendPadCommandAsync(int code)=>SendCommand(code);
     internal PadButtons FastButtons=>last?.FastButtons??0;

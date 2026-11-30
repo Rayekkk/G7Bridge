@@ -147,6 +147,8 @@ public static class PolishText
         ["Saving in the controller…"] = "Zapisuję w padzie…",
         ["The controller did not answer or did not keep the value. Nothing else was changed; see the log for details."] = "Pad nie odpowiedział albo nie zachował wartości. Nic innego nie zostało zmienione; szczegóły są w logu.",
         ["Firmware {0} · profile {1}"] = "Firmware {0} · profil {1}",
+        ["Gyro smoothing"] = "Wygładzanie gyro",
+        ["The G7 Pro reports gyro 62.5 times a second; smoothing turns that into steady motion. Longer feels steadier but reacts later. The controller itself uses about 16 ms in Nexus."] = "G7 Pro podaje gyro 62,5 razy na sekundę; wygładzanie zamienia to w płynny ruch. Dłuższe jest stabilniejsze, ale reaguje później. Sam pad w Nexusie używa ok. 16 ms.",
         ["Faster buttons: all standard buttons come straight from Windows."] = "Szybsze przyciski: wszystkie podstawowe przyciski idą prosto z Windows.",
         ["Faster buttons: off, because the controller profile remaps them."] = "Szybsze przyciski: wyłączone, bo profil pada je przemapowuje.",
         ["Faster buttons: on, except {0} (remapped on the controller)."] = "Szybsze przyciski: włączone, oprócz {0} (przemapowane w padzie).",

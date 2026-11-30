@@ -12,6 +12,7 @@ internal sealed class ServiceConfiguration
     public string PreferredLocation {get;set;}="";
     public bool InputOnly {get;set;}=true;
     public int RumblePercent {get;set;}=100;
+    public int GyroSmoothingMs {get;set;}=16;
 }
 
 internal sealed class ServiceSnapshot
@@ -41,6 +42,7 @@ internal sealed class ServiceSnapshot
     public bool DeveloperMode {get;set;}
     public bool Paused {get;set;}
     public int RumblePercent {get;set;}=100;
+    public int GyroSmoothingMs {get;set;}=16;
     public PadInfo Pad {get;set;}=new();
     public PadButtons FastButtons {get;set;}
     public string[] Log {get;set;}=[];
@@ -107,6 +109,7 @@ internal sealed class ControllerService : ServiceBase
     // set from the tray app (user-defined service controls) or the View + Menu hold.
     private static volatile bool paused;
     private static volatile int rumblePercent=100;
+    private static volatile int gyroSmoothingMs=16;
     // Controller setting requests, handled by the running session.
     private static readonly System.Collections.Concurrent.ConcurrentQueue<int> padCommands=new();
     // Gyro diagnostics stay armed across reconnects until switched off.
@@ -119,6 +122,11 @@ internal sealed class ControllerService : ServiceBase
             if(command==ServiceCommands.GyroMeterOn)gyroDiagnostics=true;
             else if(command==ServiceCommands.GyroMeterOff)gyroDiagnostics=false;
             if(padCommands.Count<8)padCommands.Enqueue(command);
+        }
+        else if(ServiceCommands.GyroSmoothingMs(command) is int smoothing) {
+            gyroSmoothingMs=smoothing;
+            try {var config=ServiceFiles.Configuration();config.GyroSmoothingMs=smoothing;ServiceFiles.SaveConfiguration(config);}
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {ServiceFiles.Log("Gyro smoothing not saved: "+ex.Message);}
         }
         else if(ServiceCommands.RumblePercent(command) is int percent) {
             rumblePercent=percent;
@@ -164,11 +172,12 @@ internal sealed class ControllerService : ServiceBase
             var config=ServiceFiles.Configuration();
             _=new SecurityIdentifier(config.OwnerSid);
             rumblePercent=Math.Clamp(config.RumblePercent,0,100);paused=false;
+            gyroSmoothingMs=ServiceCommands.GyroSmoothingSteps[ServiceCommands.GyroSmoothingCommand(config.GyroSmoothingMs)-ServiceCommands.GyroSmoothingBase];
             var combo=new HoldCombo(PadButtons.View|PadButtons.Menu,2000);
             PhysicalHideLease.Recover();
             while(!stop.IsCancellationRequested) {
                 state.Connected=state.TelemetryFresh=state.VirtualController=false;state.Battery=null;state.Charging=false;state.Attention="";
-                state.Paused=paused;state.RumblePercent=rumblePercent;state.Pad=new();state.FastButtons=0;
+                state.Paused=paused;state.RumblePercent=rumblePercent;state.GyroSmoothingMs=gyroSmoothingMs;state.Pad=new();state.FastButtons=0;
                 while(padCommands.TryDequeue(out _)){ } // no session: nothing to apply them to
                 try {
                     if(!config.InputOnly) {
@@ -226,7 +235,7 @@ internal sealed class ControllerService : ServiceBase
                                 }
                                 var s=session.Status;
                                 if(s.TelemetryPackets>0)received=true;
-                                session.RumblePercent=rumblePercent;
+                                session.RumblePercent=rumblePercent;session.GyroSmoothingMs=gyroSmoothingMs;state.GyroSmoothingMs=gyroSmoothingMs;
                                 while(padCommands.TryDequeue(out int padCommand))ServiceFiles.Log(session.PadCommand(padCommand));
                                 if(gyroDiagnostics && !session.GyroArmed)ServiceFiles.Log(session.PadCommand(ServiceCommands.GyroMeterOn));
                                 if(s.Input.HasTelemetry && combo.Observe(s.Input.Pad.Buttons,started.ElapsedMilliseconds)) {

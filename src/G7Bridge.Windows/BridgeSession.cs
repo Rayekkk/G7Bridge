@@ -40,6 +40,8 @@ internal sealed class BridgeSession : IAsyncDisposable
     public event Action<string>? Log;
     // Vibration strength applied to the physical motors (0-100 %), set by the service.
     public volatile int RumblePercent=100;
+    // Gyro smoothing time constant (ms), set by the service.
+    public volatile int GyroSmoothingMs=16;
 
     public BridgeSettings Settings { get { lock(sync) return SettingsStore.Clone(settings); } set { ButtonLearning.Validate(value);lock(sync) settings=SettingsStore.Clone(value); } }
     public SessionStatus Status { get { lock(sync) return new(packets,telemetryPackets,latest,input.Snapshot(clock.ElapsedMilliseconds,settings),connected,steam is not null,steam?.HapticPackets??0,phase,gyroRequested,pad.Info); } }
@@ -164,6 +166,7 @@ internal sealed class BridgeSession : IAsyncDisposable
                         "No input received yet. The input session remains open until stopped." :
                         gyroInitialized && !heartbeatEnabled ? "Ordinary input remains active; the additional GameSir channel was denied. Save diagnostics. No further mode switch is requested in this session.":
                         "Ordinary input received, no gyro yet. The service handles gyro activation.");
+                    settings.GyroSmoothingMilliseconds=GyroSmoothingMs;
                     var current=input.Snapshot(now,settings);
                     // Microseconds, wrapping at 32 bits; Elapsed.Ticks avoids the multiply overflow after ~10 days.
                     // An output failure drops only the virtual controller; the service recreates it.

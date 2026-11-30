@@ -786,6 +786,13 @@ var tests = new (string Name, Action Body)[] {
         True(Math.Abs(sum-500*1.6)<=500*tau/1000+5);
         var held=new GyroLag();held.Sample(new MotionState(5,0,0,0,0,0),0,0);held.Sample(new MotionState(9,0,0,0,0,0),16,0);Equal((short)9,held.Value(16,0).GX);   // 0 = hold
     }),
+    ("Gyro smoothing service codes map to their steps and never overlap other commands", () => {
+        foreach(int ms in ServiceCommands.GyroSmoothingSteps)Equal(ms,ServiceCommands.GyroSmoothingMs(ServiceCommands.GyroSmoothingCommand(ms)));
+        Equal(16,ServiceCommands.GyroSmoothingMs(ServiceCommands.GyroSmoothingCommand(15)));
+        True(ServiceCommands.GyroSmoothingMs(ServiceCommands.GyroSmoothingBase-1) is null && ServiceCommands.GyroSmoothingMs(ServiceCommands.GyroSmoothingBase+ServiceCommands.GyroSmoothingSteps.Length) is null);
+        var codes=Enumerable.Range(0,ServiceCommands.GyroSmoothingSteps.Length).Select(i=>ServiceCommands.GyroSmoothingBase+i).ToArray();
+        True(codes.All(c=>c<=255 && PadCommands.Parse(c) is null && c!=PadCommands.Refresh && c!=ServiceCommands.GyroMeterOn && c!=ServiceCommands.GyroMeterOff && ServiceCommands.RumblePercent(c) is null));
+    }),
     ("Controller setting service codes are unique user codes that do not overlap other commands", () => {
         var codes=PadCommands.Codes.ToArray();
         Equal(codes.Length,codes.Distinct().Count());

@@ -25,6 +25,9 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         ControllerHeading.Text=L.Text("Controller","Controller");
         VibrationLabel.Text=L.Text("Vibration strength","Trilsterkte");
         foreach(int level in VibrationLevels)Vibration.Items.Add(level==0?L.Text("Off","Uit"):$"{level}%");
+        SmoothingLabel.Text=L.Text("Gyro smoothing","Gyro-afvlakking");
+        foreach(int ms in ServiceCommands.GyroSmoothingSteps)Smoothing.Items.Add(ms==0?L.Text("Off","Uit"):$"{ms} ms");
+        SmoothingNote.Text=L.Text("The G7 Pro reports gyro 62.5 times a second; smoothing turns that into steady motion. Longer feels steadier but reacts later. The controller itself uses about 16 ms in Nexus.","De G7 Pro meldt de gyro 62,5 keer per seconde; afvlakking maakt daar een vloeiende beweging van. Langer voelt rustiger maar reageert later. De controller zelf gebruikt in Nexus ongeveer 16 ms.");
         Rumble.Content=L.Text("Test rumble (0.4 s)","Triltest (0,4 s)");
         RumbleResult.Text=L.Text("The test briefly vibrates both main motors.","De test laat beide hoofdmotoren kort trillen.");
         PadHeading.Text=L.Text("Stored in the controller","Opgeslagen in de controller");
@@ -91,6 +94,10 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
             if(syncing || Vibration.SelectedIndex<0)return;
             await main.SetVibrationAsync(VibrationLevels[Vibration.SelectedIndex]);
         };
+        Smoothing.SelectionChanged+=async(_,_)=>{
+            if(syncing || Smoothing.SelectedIndex<0)return;
+            await main.SetGyroSmoothingAsync(ServiceCommands.GyroSmoothingSteps[Smoothing.SelectedIndex]);
+        };
         Rumble.Click+=async(_,_)=>{Rumble.IsEnabled=false;RumbleResult.Text=L.Text("Testing both main motors…","Beide hoofdmotoren testen…");RumbleResult.Text=await main.TestRumbleAsync();Refresh();};
         CheckAtStart.Click+=(_,_)=>Update(p=>p.CheckAtStart=CheckAtStart.IsChecked==true);
         HideWhenReady.Click+=(_,_)=>Update(p=>p.HideWhenReady=HideWhenReady.IsChecked==true);
@@ -123,6 +130,11 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
     {
         if(preview || main is null)return;
         Vibration.IsEnabled=main.RumblePercent is not null;
+        Smoothing.IsEnabled=main.GyroSmoothingMs is not null;
+        if(main.GyroSmoothingMs is int smoothing && !Smoothing.IsDropDownOpen) {
+            int index=Array.IndexOf(ServiceCommands.GyroSmoothingSteps,smoothing);
+            if(Smoothing.SelectedIndex!=index){syncing=true;Smoothing.SelectedIndex=index;syncing=false;}
+        }
         Rumble.IsEnabled=main.CanTestRumble;
         if(main.RumblePercent is int percent && !Vibration.IsDropDownOpen) {
             int index=Array.IndexOf(VibrationLevels,VibrationLevels.MinBy(level=>Math.Abs(level-percent)));
