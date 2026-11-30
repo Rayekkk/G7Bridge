@@ -19,14 +19,15 @@ public sealed record GyroCalibrationStatus
 
 // Rest calibration: with the controller flat and untouched for 2 s, the mean raw gyro is the bias.
 // Thresholds from the recorded traces (table noise peaks at 34 counts; hand-held is 3-7x worse).
+// Timed, not counted, so it is the same 2 s at 62.5 Hz (receiver) and on a faster cable stream.
 public sealed class GyroRestCalibration
 {
-    public const int Samples = 125, RangeCounts = 48, MaxBiasCounts = 70;
-    public const long TimeoutMilliseconds = 10_000;
+    public const int RangeCounts = 48, MaxBiasCounts = 70, MinimumSamples = 60;
+    public const long WindowMilliseconds = 2000, TimeoutMilliseconds = 10_000;
     private readonly List<short[]> window = [];
-    private long started = -1;
+    private long started = -1, windowStart = -1;
     public bool Active { get; private set; }
-    public void Start() { Active = true; window.Clear(); started = -1; }
+    public void Start() { Active = true; window.Clear(); started = windowStart = -1; }
     public void Cancel() => Active = false;
     // Null while measuring; otherwise the bias and why it may not be used.
     public (double[] Bias, CalibrationIssue Issue)? Sample(short gx, short gy, short gz, short ax, short ay, short az, long now, double countsPerG)
@@ -34,12 +35,13 @@ public sealed class GyroRestCalibration
         if (!Active) return null;
         if (started < 0) started = now;
         if (now - started > TimeoutMilliseconds) { Active = false; return ([0, 0, 0], CalibrationIssue.Timeout); }
+        if (window.Count == 0) windowStart = now;
         window.Add([gx, gy, gz, ax, ay, az]);
         double g = Math.Sqrt((double)ax * ax + (double)ay * ay + (double)az * az) / countsPerG;
         bool still = g is >= 0.95 and <= 1.05 && Enumerable.Range(0, 3).All(k => Spread(k) <= RangeCounts) &&
             Enumerable.Range(3, 3).All(k => Spread(k) <= 0.12 * countsPerG);
         if (!still) { window.Clear(); return null; }   // moved or tilted: start the 2 s again
-        if (window.Count < Samples) return null;
+        if (now - windowStart < WindowMilliseconds || window.Count < MinimumSamples) return null;
         Active = false;
         double[] bias = Enumerable.Range(0, 3).Select(k => window.Average(s => (double)s[k])).ToArray();
         return (bias, bias.Any(b => Math.Abs(b) > MaxBiasCounts) ? CalibrationIssue.BiasTooLarge : CalibrationIssue.None);

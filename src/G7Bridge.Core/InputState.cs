@@ -12,6 +12,7 @@ public sealed class InputState
     private readonly GyroOrientation orientation=new();
     private readonly GyroReconstruction lag=new();
     private MotionState latestMotion;
+    private double samplePeriod=GyroReconstruction.DefaultRampMilliseconds;
     private Telemetry? laggedFrom;
     private long laggedAt=-1;
     // Telemetry arrives about every 16 ms; this tolerates one or two lost samples.
@@ -74,8 +75,11 @@ public sealed class InputState
                 // A new G7 sample restarts the ramp; every snapshot (each report to Steam) evaluates it.
                 if(!ReferenceEquals(laggedFrom,telemetry)) {
                     if(laggedAt<0 || telemetryTime-laggedAt>MotionFreshMilliseconds)lag.Reset();
+                    // Follow the real sample period (smoothed), so a faster stream gets a shorter ramp.
+                    else samplePeriod+=(Math.Clamp(telemetryTime-laggedAt,1,MotionFreshMilliseconds)-samplePeriod)/8;
                     latestMotion=MotionConversion.Convert(telemetry,settings);
-                    lag.Sample(latestMotion,telemetryTime,settings.GyroReconstructionMilliseconds);
+                    // Receiver bursts pull the average below 16 now and then; only a clearly faster stream shortens the ramp.
+                    lag.Sample(latestMotion,telemetryTime,settings.GyroReconstructionMilliseconds,samplePeriod<12?samplePeriod:GyroReconstruction.DefaultRampMilliseconds);
                     laggedFrom=telemetry;laggedAt=telemetryTime;
                 }
                 motion=lag.Value(milliseconds,settings.GyroReconstructionMilliseconds);
@@ -86,7 +90,7 @@ public sealed class InputState
         }
         return new(pad,motion,motionFresh,padFresh,orientation.Value);
     }
-    public void Reset() { telemetry=null;gamepad=null;ExpectTelemetry=true;orientation.Reset();lag.Reset();laggedFrom=null;laggedAt=-1;latestMotion=default;FastAllowed=Demoted=0;windowsButtons=0;Array.Clear(windowsChangedAt); }
+    public void Reset() { telemetry=null;gamepad=null;ExpectTelemetry=true;orientation.Reset();lag.Reset();laggedFrom=null;laggedAt=-1;latestMotion=default;samplePeriod=GyroReconstruction.DefaultRampMilliseconds;FastAllowed=Demoted=0;windowsButtons=0;Array.Clear(windowsChangedAt); }
 }
 
 // The G7 sends gyro at 62.5 Hz. Holding each sample gives Steam a 16 ms staircase. The pad's own
@@ -95,14 +99,15 @@ public sealed class InputState
 // is 40% smoother than a pure 16 ms lag at less delay, and the total rotation stays within 0.1%.
 public sealed class GyroReconstruction
 {
-    // One telemetry period: each new sample is approached along a straight ramp this long.
-    public const double RampMilliseconds = 16;
+    // The ramp lasts one sample period: 16 ms over the 2.4 GHz receiver, shorter if samples come faster (cable).
+    public const double DefaultRampMilliseconds = 16, MinimumRampMilliseconds = 2;
+    private double ramp = DefaultRampMilliseconds;
     private readonly double[] from = new double[3], to = new double[3], start = new double[3];
     private MotionState latest;
     private long since;
     private bool active;
     public void Reset() => active = false;
-    public void Sample(MotionState raw, long now, double tau)
+    public void Sample(MotionState raw, long now, double tau, double rampMilliseconds = DefaultRampMilliseconds)
     {
         double[] x = [raw.GX, raw.GY, raw.GZ];
         for (int k = 0; k < 3; k++) {
@@ -111,16 +116,17 @@ public sealed class GyroReconstruction
             to[k] = x[k];
         }
         latest = raw; since = now; active = true;
+        ramp = Math.Clamp(rampMilliseconds, MinimumRampMilliseconds, DefaultRampMilliseconds);
     }
     public MotionState Value(long now, double tau)
     {
         if (!active) return default;
         return latest with { GX = Round(At(0, now, tau).Output), GY = Round(At(1, now, tau).Output), GZ = Round(At(2, now, tau).Output) };
     }
-    // Closed form of a first-order lag (tau) following a ramp from `from` to `to` over RampMilliseconds.
+    // Closed form of a first-order lag (tau) following a ramp from `from` to `to` over `ramp` ms.
     private (double Ramp, double Output) At(int k, long now, double tau)
     {
-        double dt = Math.Max(0, now - since), d = RampMilliseconds, slope = (to[k] - from[k]) / d;
+        double dt = Math.Max(0, now - since), d = ramp, slope = (to[k] - from[k]) / d;
         if (tau <= 0) return dt < d ? (from[k] + slope * dt, from[k] + slope * dt) : (to[k], to[k]);
         double offset = start[k] - from[k] + slope * tau;
         if (dt <= d) { double ramp = from[k] + slope * dt; return (ramp, ramp - slope * tau + offset * Math.Exp(-dt / tau)); }

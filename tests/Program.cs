@@ -38,6 +38,22 @@ var tests = new (string Name, Action Body)[] {
         True(PhysicalHidePolicy.IsSelectedModel(id));True(G7DeviceCatalog.IsSessionIdentity(0x3537,0x1004));
         True(!PhysicalHidePolicy.IsSelectedModel(@"USB\VID_3537&PID_10040\X"));
     }),
+    ("The cabled 1003 controller is a session identity like its 1004 dock",()=>{
+        const string id=@"USB\VID_3537&PID_1003\0000959372F72EC3";
+        True(ReceiverPresence.IsReceiverRoot(id));True(ReceiverPresence.IsSessionRoot(id));
+        True(PhysicalHidePolicy.IsSelectedModel(id));True(PhysicalHidePolicy.IsSelectedModel(@"HID\VID_3537&PID_1003&IG_00\x"));
+        True(G7DeviceCatalog.IsSessionIdentity(0x3537,0x1003));True(G7DeviceCatalog.IsSupported(0x3537,0x1003));
+        True(!PhysicalHidePolicy.IsSelectedModel(@"USB\VID_3537&PID_10030\X"));True(!G7DeviceCatalog.IsSupported(0x3537,0x1005));
+    }),
+    ("A dock without its controller next to the cabled controller selects the cabled one",()=>{
+        (string Id,bool Connected)[] both=[("dock",false),("cable",true)];
+        Equal("cable",ReceiverPresence.Choose(both,r=>r.Item2).Single().Id);
+        Equal(2,ReceiverPresence.Choose([("a",true),("b",true)],r=>r.Item2).Length);     // still ambiguous
+        (string Id,bool Connected)[] stale=[(@"USB\VID_3537&PID_100A\1",true),(@"USB\VID_3537&PID_1003\2",true)];
+        Equal(@"USB\VID_3537&PID_1003\2",ReceiverPresence.Choose(stale,r=>r.Item2,r=>ReceiverPresence.IsSessionRoot(r.Item1)).Single().Item1);  // a 100A dock with a stale controller child
+        Equal(1,ReceiverPresence.Choose([("a",false),("b",false)],r=>r.Item2).Length);   // waits on one
+        Equal(1,ReceiverPresence.Choose([("only",false)],r=>r.Item2).Length);
+    }),
     ("Only the 106B session receiver has hideable paired controller children",()=>{
         True(ReceiverPresence.IsSessionRoot(@"USB\VID_3537&PID_106B\0000DF3F3CCA6347"));
         True(!ReceiverPresence.IsSessionRoot(@"USB\VID_3537&PID_100A\00CC848C41"));
@@ -793,6 +809,16 @@ var tests = new (string Name, Action Body)[] {
         var mid=new GyroReconstruction();mid.Sample(new MotionState(0,0,0,0,0,0),0,0);mid.Sample(new MotionState(1000,0,0,0,0,0),16,0);
         mid.Sample(new MotionState(0,0,0,0,0,0),24,0);Equal((short)500,mid.Value(24,0).GX);
     }),
+    ("A faster sample stream gets a shorter ramp, so a cabled controller is not slowed down", () => {
+        var input=new InputState();var settings=new BridgeSettings{GyroReconstructionMilliseconds=0};
+        byte[] Frame(short gy){var f=TelemetryFrame();BinaryPrimitives.WriteInt16LittleEndian(f.AsSpan(19),gy);return f;}
+        long t=0;for(int i=0;i<40;i++){input.Accept(Frame(0),t);input.Snapshot(t,settings);t+=4;}   // 250 Hz, at rest
+        input.Accept(Frame(1000),t);input.Snapshot(t,settings);
+        True(input.Snapshot(t+4,settings).Motion.GZ>900);    // a 4 ms ramp has reached the sample; a 16 ms one would be at 25 %
+        var rest=new GyroRestCalibration();rest.Start();(double[] Bias,CalibrationIssue Issue)? result=null;t=0;
+        for(int i=0;i<1000 && result is null;i++)result=rest.Sample(0,0,0,0,8192,0,t+=4,8192);
+        True(result is not null && t>=2000);                 // still 2 s, not 125 samples
+    }),
     ("During a short telemetry gap the gyro is zero but gravity stays", () => {
         var input=new InputState();var settings=new BridgeSettings();var frame=TelemetryFrame();
         BinaryPrimitives.WriteInt16LittleEndian(frame.AsSpan(19),400);BinaryPrimitives.WriteInt16LittleEndian(frame.AsSpan(25),8192);
@@ -805,7 +831,7 @@ var tests = new (string Name, Action Body)[] {
         for(int i=0;i<60;i++)result??=rest.Sample(3,-2,1,0,8192,0,t+=16,8192);
         result??=rest.Sample(300,0,0,0,8192,0,t+=16,8192);                // a bump: the window restarts
         True(result is null);
-        for(int i=0;i<GyroRestCalibration.Samples-1;i++){True(rest.Sample(3,-2,1,0,8192,0,t+=16,8192) is null);}
+        for(int i=0;i<125;i++){True(rest.Sample(3,-2,1,0,8192,0,t+=16,8192) is null);}
         result=rest.Sample(3,-2,1,0,8192,0,t+=16,8192);
         True(result is {Issue:CalibrationIssue.None});True(result!.Value.Bias.SequenceEqual(new double[]{3,-2,1}));True(!rest.Active);
         var tilted=new GyroRestCalibration();tilted.Start();result=null;t=0;

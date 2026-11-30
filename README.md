@@ -1,6 +1,6 @@
 # G7 InputBridge
 
-**Use your GameSir G7 Pro over its 2.4 GHz receiver as a virtual Steam Controller, with gyro and the four extra back/shoulder buttons in Steam Input.** Open G7 InputBridge, turn on the controller, and configure each game in Steam Input.
+**Use your GameSir G7 Pro over its 2.4 GHz receiver or its USB cable as a virtual Steam Controller, with gyro and the four extra back/shoulder buttons in Steam Input.** Open G7 InputBridge, turn on the controller, and configure each game in Steam Input.
 
 [Polska instrukcja](docs/README.pl.md) · [Releases](https://github.com/Rayekkk/G7Bridge/releases) · [Report a problem](https://github.com/Rayekkk/G7Bridge/issues)
 
@@ -9,14 +9,14 @@ G7 InputBridge is maintained by **Rayekkk**. It started as a fork of [G7 Bridge 
 ## Requirements
 
 - **Windows 11 24H2 or newer, x64.**
-- **GameSir G7 Pro with its 2.4 GHz USB receiver.** Supported receiver identities: `3537:100A` (XInput mode) and the GIP session identities `3537:106B` and `3537:1004` (later receivers). Wired and Bluetooth connections are not supported.
+- **GameSir G7 Pro over its 2.4 GHz receiver or a USB cable.** Supported identities: `3537:100A` (XInput mode) and the GIP identities `3537:106B` and `3537:1004` (receivers) and `3537:1003` (the controller on its USB cable). If the dock and the cable are both plugged in, the bridge uses the one the controller is connected through. Bluetooth is not supported.
 - Steam with support for the Steam Controller 2026, and Steam Input enabled for the game.
 - Administrator permission **during setup** only.
 
 ## Install and play
 
 1. Run **`G7InputBridge-<version>-Setup-x64.exe`** and accept the elevation prompt and the bundled Microsoft GameInput terms. An earlier G7 Bridge is removed first (exit it from its tray menu). Restart Windows if setup asks.
-2. Close GameSir Nexus, plug in the receiver and turn on the controller.
+2. Close GameSir Nexus, plug in the receiver (or connect the controller with its USB cable) and turn on the controller.
 3. Open **G7 InputBridge**. Once ready, the window moves to the system tray.
 4. In **Steam → Settings → Controller** you see a **Steam Controller**. Enable Steam Input for your game and bind gyro, L4/R4/L5/R5 and Share in that game's layout.
 
@@ -40,7 +40,7 @@ The interface is in **English**, **Polish** or **Dutch**, following the Windows 
 
 ## Gyro calibration and Steam settings
 
-The G7 Pro measures motion 62.5 times a second. The bridge turns each sample into steady motion: it moves to every new sample over one sample period (16 ms) and then smooths by the **Gyro smoothing** setting (default 4 ms; 0 is fastest, 12 smoothest). The total rotation is kept, so a 360-degree turn of the controller stays a 360-degree turn in Steam. Compared with GameSir Nexus's own gyro-to-stick output, this is about 6 ms later (Nexus gets the controller's output through a faster path) and at least as smooth per game frame.
+Over the 2.4 GHz receiver the G7 Pro reports motion 62.5 times a second. The bridge turns each sample into steady motion: it moves to every new sample over one sample period (16 ms over the receiver; it follows the faster stream on a USB cable if the controller sends one) and then smooths by the **Gyro smoothing** setting (default 4 ms; 0 is fastest, 12 smoothest). The total rotation is kept, so a 360-degree turn of the controller stays a 360-degree turn in Steam. Compared with GameSir Nexus's own gyro-to-stick output, this is about 6 ms later (Nexus gets the controller's output through a faster path) and at least as smooth per game frame.
 
 At 62.5 Hz the G7 Pro's gyro suits casual and single-player aiming, not competitive multiplayer. For relaxed single-player aiming, 8–12 ms of smoothing feels steadiest; the few milliseconds it adds are hard to notice there.
 

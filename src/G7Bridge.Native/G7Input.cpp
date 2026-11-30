@@ -137,7 +137,7 @@ API HRESULT __cdecl g7_enumerate(G7Info* items,uint32_t capacity,uint32_t* count
         // child, because HidHide intentionally hides that child from games.
         auto direct=G7Native::ListGipDevices();
         if(!direct.empty()) {
-            // The direct GIP item replaces every GameInput view of a session identity (106B or 1004),
+            // The direct GIP item replaces every GameInput view of a session identity (106B, 1004 or 1003),
             // otherwise the service sees the same controller twice and waits forever.
             std::erase_if(inventory.items,[](auto const& x){return G7Native::IsSessionProduct(x.product);});
             for(auto const& root:direct) {
@@ -169,12 +169,15 @@ API HRESULT __cdecl g7_open_v2(const wchar_t* idText,void** handle,G7Info* info,
     *handle=nullptr;
     try {
         if(wcsncmp(idText,L"GIP:",4)==0) {
+            // A dock without its controller can sit next to the cabled controller: pick the selected root.
+            // Only one connected GIP provider is ever bound (OpenDirectVendorChannel), so this stays unambiguous.
             const auto roots=G7Native::ListGipDevices();
-            if(roots.size()!=1 || roots.front().instance!=idText+4 || roots.front().location.size()>=512)return HRESULT_FROM_WIN32(ERROR_DUP_NAME);
-            auto context=std::make_unique<Context>();context->direct=true;context->product=0x106B;context->directInstance=roots.front().instance;
+            const auto root=std::find_if(roots.begin(),roots.end(),[&](auto const& r){return r.instance==idText+4;});
+            if(root==roots.end() || root->location.size()>=512)return HRESULT_FROM_WIN32(ERROR_DUP_NAME);
+            auto context=std::make_unique<Context>();context->direct=true;context->product=0x106B;context->directInstance=root->instance;
             *stage=10;HRESULT hr=G7Native::OpenDirectVendorChannel(context->directInstance.c_str(),context->vendor);if(FAILED(hr))return hr;
             context->vendorPrepared=true;*info={};info->vendor=0x3537;info->product=0x106B;info->family=1;info->kinds=GameInputKindRawDeviceReport|GameInputKindGamepad;
-            wcscpy_s(info->key,roots.front().location.c_str());wcscpy_s(info->id,idText);wcscpy_s(info->name,L"GameSir G7 Pro directe GIP");wcscpy_s(info->reports,L"GIP IN 10:60 IN 20:32 OUT 0F:1/2");
+            wcscpy_s(info->key,root->location.c_str());wcscpy_s(info->id,idText);wcscpy_s(info->name,L"GameSir G7 Pro directe GIP");wcscpy_s(info->reports,L"GIP IN 10:60 IN 20:32 OUT 0F:1/2");
             *stage=0;*handle=context.release();return S_OK;
         }
         if(wcslen(idText)!=sizeof(APP_LOCAL_DEVICE_ID)*2)return E_INVALIDARG;

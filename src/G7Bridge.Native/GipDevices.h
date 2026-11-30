@@ -5,11 +5,13 @@
 #include <devpkey.h>
 #include <string>
 #include <vector>
+#include <algorithm>
+#include <iterator>
 
 namespace G7Native {
-// GIP session identities after the GameSir handshake: 106B on the original dongle,
-// 1004 on a receiver observed on 2026-11-29 (experimental).
-constexpr bool IsSessionProduct(uint16_t product) {return product==0x106B || product==0x1004;}
+// GIP session identities: 106B on the original dongle, 1004 on the white Trimode's dock
+// receiver, 1003 on that controller's USB cable (Windows binds all three as Xbox GIP devices).
+constexpr bool IsSessionProduct(uint16_t product) {return product==0x106B || product==0x1004 || product==0x1003;}
 struct GipUsbDevice {std::wstring instance,location;};
 inline std::vector<GipUsbDevice> ListGipDevices() {
     constexpr ULONG flags=CM_GETIDLIST_FILTER_ENUMERATOR|CM_GETIDLIST_FILTER_PRESENT;
@@ -26,8 +28,8 @@ inline std::vector<GipUsbDevice> ListGipDevices() {
     }
     std::vector<GipUsbDevice> result;
     for(const wchar_t* id=ids.data();*id;id+=wcslen(id)+1) {
-        constexpr wchar_t prefix[]=L"USB\\VID_3537&PID_106B\\",alternate[]=L"USB\\VID_3537&PID_1004\\";
-        if(_wcsnicmp(id,prefix,wcslen(prefix))!=0 && _wcsnicmp(id,alternate,wcslen(alternate))!=0)continue;
+        constexpr const wchar_t* prefixes[]={L"USB\\VID_3537&PID_106B\\",L"USB\\VID_3537&PID_1004\\",L"USB\\VID_3537&PID_1003\\"};
+        if(std::none_of(std::begin(prefixes),std::end(prefixes),[&](const wchar_t* p){return _wcsnicmp(id,p,wcslen(p))==0;}))continue;
         DEVINST node{};if(CM_Locate_DevNodeW(&node,const_cast<wchar_t*>(id),CM_LOCATE_DEVNODE_NORMAL)!=CR_SUCCESS)continue;
         ULONG state{},problem{};
         if(CM_Get_DevNode_Status(&state,&problem,node,0)!=CR_SUCCESS || !(state&DN_STARTED) || problem)continue;

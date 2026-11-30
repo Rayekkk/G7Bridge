@@ -1,20 +1,20 @@
 # G7 InputBridge — instrukcja
 
-**G7 InputBridge zamienia GameSir G7 Pro podłączonego przez odbiornik 2.4 GHz w wirtualny Steam Controller, z gyro i czterema dodatkowymi przyciskami (L4/R4/L5/R5) w Steam Input.**
+**G7 InputBridge zamienia GameSir G7 Pro podłączonego przez odbiornik 2.4 GHz albo kabel USB w wirtualny Steam Controller, z gyro i czterema dodatkowymi przyciskami (L4/R4/L5/R5) w Steam Input.**
 
 Program rozwija **Rayekkk**. Powstał jako fork [G7 Bridge autorstwa link007113](https://github.com/link007113/G7Bridge) (licencja MIT). Ma własną nazwę, instalator, usługę i tożsamość, a jego instalator usuwa wcześniej zainstalowany G7 Bridge albo G7 GyroLink.
 
 ## Wymagania
 
 - **Windows 11 24H2 lub nowszy, x64.**
-- **GameSir G7 Pro z odbiornikiem 2.4 GHz.** Obsługiwane tryby odbiornika: `3537:100A` (XInput) oraz tryby sesji GIP `3537:106B` i `3537:1004` (nowsze odbiorniki). Kabel i Bluetooth nie są obsługiwane.
+- **GameSir G7 Pro przez odbiornik 2.4 GHz albo kabel USB.** Obsługiwane identyfikatory: `3537:100A` (XInput) oraz tryby GIP `3537:106B` i `3537:1004` (odbiorniki) i `3537:1003` (pad na kablu USB). Gdy podłączone są i stacja, i kabel, mostek używa tego połączenia, przez które pad jest akurat połączony. Bluetooth nie jest obsługiwany.
 - Steam z obsługą Steam Controller 2026 i włączonym Steam Input dla gry.
 - Uprawnienia administratora tylko **podczas instalacji**.
 
 ## Instalacja i gra
 
 1. Uruchom **`G7InputBridge-<wersja>-Setup-x64.exe`**, zatwierdź prośbę o uprawnienia i warunki Microsoft GameInput. Wcześniejszy G7 Bridge zostanie najpierw usunięty (zamknij go wcześniej z menu w zasobniku). Jeśli instalator poprosi, uruchom ponownie Windows.
-2. Zamknij GameSir Nexus, podłącz odbiornik i włącz pada.
+2. Zamknij GameSir Nexus, podłącz odbiornik (albo pada kablem USB) i włącz pada.
 3. Otwórz **G7 InputBridge**. Gdy wszystko jest gotowe, okno chowa się do zasobnika.
 4. W **Steam → Ustawienia → Kontroler** zobaczysz **Steam Controller**. Włącz Steam Input dla gry i przypisz gyro, L4/R4/L5/R5 oraz Share w jej układzie sterowania.
 
@@ -38,7 +38,7 @@ Interfejs jest po **polsku**, angielsku albo holendersku (zgodnie z językiem Wi
 
 ## Kalibracja gyro i ustawienia Steama
 
-G7 Pro mierzy ruch 62,5 razy na sekundę. Mostek zamienia każdą próbkę w płynny ruch: dochodzi do nowej próbki w ciągu jednego okresu (16 ms), a potem wygładza o wartość z ustawienia **Wygładzanie gyro** (domyślnie 4 ms; 0 to najszybciej, 12 najpłynniej). Całkowity obrót zostaje zachowany, więc obrót pada o 360° to dalej 360° w Steamie. W porównaniu z gyro-na-gałkę z GameSir Nexus mostek jest ok. 6 ms później (Nexus dostaje wynik pada szybszą drogą), a na klatkę gry co najmniej równie płynny.
+Przez odbiornik 2.4 GHz G7 Pro podaje ruch 62,5 razy na sekundę. Mostek zamienia każdą próbkę w płynny ruch: dochodzi do nowej próbki w ciągu jednego okresu (16 ms przez odbiornik; na kablu USB dopasowuje się do szybszego strumienia, jeśli pad go wysyła), a potem wygładza o wartość z ustawienia **Wygładzanie gyro** (domyślnie 4 ms; 0 to najszybciej, 12 najpłynniej). Całkowity obrót zostaje zachowany, więc obrót pada o 360° to dalej 360° w Steamie. W porównaniu z gyro-na-gałkę z GameSir Nexus mostek jest ok. 6 ms później (Nexus dostaje wynik pada szybszą drogą), a na klatkę gry co najmniej równie płynny.
 
 Przy 62,5 Hz gyro G7 Pro nadaje się do spokojnego celowania i gier dla jednego gracza, a nie do rywalizacji w multiplayerze. Do spokojnego celowania w grach dla jednego gracza najstabilniej działa wygładzanie 8–12 ms; dodane kilka milisekund jest tam trudne do zauważenia.
 

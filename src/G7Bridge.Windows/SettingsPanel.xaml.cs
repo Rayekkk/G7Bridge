@@ -29,7 +29,7 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         int preset=(int)new BridgeSettings().GyroReconstructionMilliseconds,last=ServiceCommands.GyroReconstructionSteps[^1];
         foreach(int ms in ServiceCommands.GyroReconstructionSteps)Smoothing.Items.Add(string.Format(
             ms==0?L.Text("{0} ms (fastest)","{0} ms (snelst)"):ms==preset?L.Text("{0} ms (default)","{0} ms (standaard)"):ms==last?L.Text("{0} ms (smoothest)","{0} ms (vloeiendst)"):"{0} ms",ms));
-        SmoothingNote.Text=L.Text("The G7 Pro reports gyro 62.5 times a second. The bridge turns each sample into steady motion over 16 ms, plus this extra smoothing. More is steadier but reacts later.","De G7 Pro meldt de gyro 62,5 keer per seconde. De bridge maakt van elke meting een vloeiende beweging over 16 ms, plus deze extra afvlakking. Meer is rustiger maar reageert later.");
+        SmoothingNote.Text=L.Text("Over the 2.4 GHz receiver the G7 Pro reports gyro 62.5 times a second. The bridge turns each sample into steady motion over one sample period (16 ms, less on a cable), plus this extra smoothing. More is steadier but reacts later.","Via de 2,4GHz-ontvanger meldt de G7 Pro de gyro 62,5 keer per seconde. De bridge maakt van elke meting een vloeiende beweging over één meetperiode (16 ms, korter via een kabel), plus deze extra afvlakking. Meer is rustiger maar reageert later.");
         CalibrationHeading.Text=L.Text("Gyro calibration","Gyrokalibratie");
         CalibrateRest.Content=L.Text("Calibrate at rest","Kalibreren in rust");
         CalibrateTurns.Content=L.Text("Measure scale (3 turns)","Schaal meten (3 draaien)");

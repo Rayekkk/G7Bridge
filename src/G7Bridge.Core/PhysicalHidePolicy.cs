@@ -6,7 +6,7 @@ public static class PhysicalHidePolicy
     {
         if(string.IsNullOrWhiteSpace(instanceId) || instanceId.Length>1023 || instanceId.Any(char.IsControl))return false;
         var id=instanceId.ToUpperInvariant();
-        return new[]{@"USB\VID_3537&PID_106B",@"HID\VID_3537&PID_106B",@"USB\VID_3537&PID_1004",@"HID\VID_3537&PID_1004"}.Any(prefix=>
+        return new[]{@"USB\VID_3537&PID_106B",@"HID\VID_3537&PID_106B",@"USB\VID_3537&PID_1004",@"HID\VID_3537&PID_1004",@"USB\VID_3537&PID_1003",@"HID\VID_3537&PID_1003"}.Any(prefix=>
             id.StartsWith(prefix,StringComparison.Ordinal) && id.Length>prefix.Length && id[prefix.Length] is '\\' or '&');
     }
     public static bool CanActivate(bool active,bool inverted,IEnumerable<string> blocked,string selected)

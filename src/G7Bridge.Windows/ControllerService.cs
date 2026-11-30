@@ -232,6 +232,8 @@ internal sealed class ControllerService : ServiceBase
                     // An unreadable device list is skipped, not mistaken for an absent controller.
                     if(ReceiverScanner.Scan() is not { } scanned){await Task.Delay(500,stop);continue;}
                     var receivers=scanned.Where(r=>config.PreferredLocation.Length==0 || r.Location==config.PreferredLocation).ToArray();
+                    // The dock and the cabled controller can both be plugged in: use the one the controller is on.
+                    receivers=ReceiverPresence.Choose(receivers,r=>r.ControllerPresent,r=>ReceiverPresence.IsSessionRoot(r.InstanceId));
                     if(receivers.Length>1) {
                         ReleaseHiding();state.Attention="multiple-controllers";state.Phase="More than one GameSir found; no device selected automatically";
                         ServiceFiles.Publish(state);await Task.Delay(500,stop);continue;
@@ -241,7 +243,10 @@ internal sealed class ControllerService : ServiceBase
                     if(!present)lastError="";
                     if(receivers.Length==1)state.Location=receivers[0].Location;
                     if(!gate.HoldHiding || paused)ReleaseHiding();
-                    else if(receivers.Length==1 && !config.InputOnly && !paused)hiding??=PhysicalHideLease.BeforeConnection(receivers[0].Location);
+                    // Dock <-> cable switch: a lease taken for the other root would fail the new session.
+                    else if(hiding is not null && receivers.Length==1 && ReceiverPresence.IsSessionRoot(receivers[0].InstanceId) &&
+                        !string.Equals(hiding.Root,receivers[0].InstanceId,StringComparison.OrdinalIgnoreCase))ReleaseHiding();
+                    if(gate.HoldHiding && !paused && receivers.Length==1 && !config.InputOnly)hiding??=PhysicalHideLease.BeforeConnection(receivers[0].Location);
                     if(action!=GateAction.Start) {
                         state.Attention=gate.Released?"connection":"";
                         state.Phase=gate.Released?"Connection failed three times; the physical controller works normally until it reconnects":"Waiting for the GameSir G7 Pro";

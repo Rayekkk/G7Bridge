@@ -285,7 +285,7 @@ struct VendorChannel {
 HRESULT OpenDirectVendorChannel(const wchar_t* instance,std::shared_ptr<VendorChannel>& output) noexcept {
     try {
         auto roots=ListGipDevices();
-        if(!instance || roots.size()!=1 || _wcsicmp(roots.front().instance.c_str(),instance)!=0)return HRESULT_FROM_WIN32(ERROR_DUP_NAME);
+        if(!instance || std::none_of(roots.begin(),roots.end(),[&](auto const& r){return _wcsicmp(r.instance.c_str(),instance)==0;}))return HRESULT_FROM_WIN32(ERROR_DUP_NAME);
         output=std::make_shared<VendorChannel>();auto& channel=*output;
         Apartment apartment;channel.factory=GetFactory();
         const auto deadline=GetTickCount64()+3000;
