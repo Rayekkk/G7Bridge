@@ -170,7 +170,7 @@ public partial class MainWindow : Window
             Pause.Content=last.Paused?L.Text("Resume","Hervatten"):L.Text("Pause","Pauzeren");
             if(Environment.TickCount64>=nextSteamCheck){nextSteamCheck=Environment.TickCount64+2000;steamRunning=SteamRunning();}
             if(last.Paused && Current)ShowStatus(L.Text("Paused","Gepauzeerd"),L.Text("The controller works directly in games, without Steam Input. Resume here, from the tray menu, or hold View + Menu for 2 s.","De controller werkt direct in games, zonder Steam Input. Hervat hier, via het systeemvakmenu of houd View + Menu 2 s ingedrukt."),Tone.Neutral);
-            else if(Ready && !steamRunning)ShowStatus(L.Text("Ready — start Steam","Klaar — start Steam"),L.Text("Steam is not running. The virtual controller works through Steam Input, so start Steam to play.","Steam draait niet. De virtuele controller werkt via Steam Input, dus start Steam om te spelen."),Tone.Caution);
+            else if(Ready && !steamRunning)ShowStatus(L.Text("Ready, start Steam","Klaar, start Steam"),L.Text("Steam is not running. The virtual controller works through Steam Input, so start Steam to play.","Steam draait niet. De virtuele controller werkt via Steam Input, dus start Steam om te spelen."),Tone.Caution);
             else if(Ready)ShowStatus(L.Text("Ready to play","Klaar om te spelen"),L.Text("Extra buttons and gyro can be assigned in Steam Input.","Extra knoppen en gyro kun je in Steam Input toewijzen."),Tone.Good);
             else if(!Current)ShowStatus(L.Text("Waiting for the controller service","De controllerdienst reageert nog niet"),L.Text("Connection and gyro activation are handled automatically.","Verbinden en gyrostart worden automatisch afgehandeld."),Tone.Caution);
             else if(last.Connected)ShowStatus(L.Text("Preparing controller…","Controller voorbereiden…"),L.Text("Connection and gyro activation are handled automatically.","Verbinden en gyrostart worden automatisch afgehandeld."),Tone.Caution);
@@ -251,10 +251,10 @@ public partial class MainWindow : Window
         var observed=controller.Observation;Diagram.Frame=observed.Input;
         Readback.Text=observed.Input.Fresh?L.Text("Virtual Steam Controller · Windows input","Virtuele Steam Controller · Windows-invoer"):
             observed.Error is null?L.Text("Waiting for virtual controller input","Wachten op invoer van de virtuele controller"):
-            L.Text("Virtual input unavailable — save diagnostics for details","Virtuele invoer niet beschikbaar — sla de diagnose op voor details");
-        string buttons=observed.Input.Fresh && observed.Input.LastPressed!=PadButtons.None?observed.Input.LastPressed.ToString():"—";
+            L.Text("Virtual input unavailable. Save diagnostics for details","Virtuele invoer niet beschikbaar. Sla de diagnose op voor details");
+        string buttons=observed.Input.Fresh && observed.Input.LastPressed!=PadButtons.None?observed.Input.LastPressed.ToString():"-";
         LastPress.Text=$"{L.Text("Last press","Laatste knop")}: {buttons}";
-        BatteryText.Text=Current && last?.Battery is byte percent?(last.Charging?string.Format(L.Text("{0}% · charging","{0}% · opladen"),percent):$"{percent}%"):"—";
+        BatteryText.Text=Current && last?.Battery is byte percent?(last.Charging?string.Format(L.Text("{0}% · charging","{0}% · opladen"),percent):$"{percent}%"):"-";
     }
 
     internal async Task<string> TestRumbleAsync()

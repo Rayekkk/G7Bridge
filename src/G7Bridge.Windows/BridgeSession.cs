@@ -88,7 +88,7 @@ internal sealed class BridgeSession : IAsyncDisposable
         try {
             transport=Open(device);
             bool heartbeatEnabled=G7DeviceCatalog.IsSessionIdentity(G7DeviceCatalog.Vendor,device.ProductId);
-            lock(sync) { connected=true;exclusive=transport.Exclusive;nativeInstanceId=(transport as GameInputTransport)?.InstanceId??"";gyroInitialized=heartbeatEnabled;phase="Receiver connected — reading input"; }
+            lock(sync) { connected=true;exclusive=transport.Exclusive;nativeInstanceId=(transport as GameInputTransport)?.InstanceId??"";gyroInitialized=heartbeatEnabled;phase="Receiver connected, reading input"; }
             Log?.Invoke(heartbeatEnabled ? "Connected. Documented session heartbeats active; controller profiles are unchanged." :
                 "Connected. Reading ordinary input. Gyro activation is requested by the controller service.");
             var data=new byte[64];long started=clock.ElapsedMilliseconds,nextHeartbeat=0,packetsAtStart=0,gyroAtStart=0,lastSubmit=long.MinValue/2;
@@ -109,7 +109,7 @@ internal sealed class BridgeSession : IAsyncDisposable
                     nextConfig=0;padRead=false;padRetries=0;lock(sync){pad=NewPad();padAvailable=false;}
                     lock(sync) {
                         input.Reset();latest=null;packetsAtStart=packets;gyroAtStart=telemetryPackets;
-                        connected=true;exclusive=transport.Exclusive;phase="GameSir session open — waiting for motion data";
+                        connected=true;exclusive=transport.Exclusive;phase="GameSir session open, waiting for motion data";
                         nativeInstanceId=(transport as GameInputTransport)?.InstanceId??"";
                     }
                 }
@@ -132,7 +132,7 @@ internal sealed class BridgeSession : IAsyncDisposable
                     } catch(IOException ex) when(device.Transport=="GameInput" && !GameInputTransport.IsDisconnected(ex)) {
                         heartbeatEnabled=false;
                         // Without heartbeats no telemetry will come; keep the Windows pad usable.
-                        lock(sync){phase="Additional GameSir channel denied — ordinary input remains active";input.ExpectTelemetry=false;}
+                        lock(sync){phase="Additional GameSir channel denied, ordinary input remains active";input.ExpectTelemetry=false;}
                         Log?.Invoke("Windows rejected the GameSir session message: "+ex.Message+" Input remains read-only; no USB takeover or automatic retry.");
                     }
                     nextHeartbeat=clock.ElapsedMilliseconds+250;
@@ -173,7 +173,7 @@ internal sealed class BridgeSession : IAsyncDisposable
                     if(count>0) {
                         RecordPacket(data.AsSpan(0,count),now);
                         if(input.Demoted!=demoted){demoted=input.Demoted;Log?.Invoke($"Buttons {demoted} now come from telemetry: Windows and the physical controller disagreed (a remap, latch or profile change).");}
-                        if(input.Snapshot(now,settings).HasTelemetry) phase="Receiver connected — receiving motion data";
+                        if(input.Snapshot(now,settings).HasTelemetry) phase="Receiver connected, receiving motion data";
                     }
                     // A missing optional gyro stream never closes an otherwise live USB session.
                     var notice=monitor.Observe(now-started,packets-packetsAtStart,telemetryPackets-gyroAtStart);
@@ -324,7 +324,7 @@ internal sealed class BridgeSession : IAsyncDisposable
             if(gyroRequested || gyroInitialized || input.Snapshot(clock.ElapsedMilliseconds,settings).HasTelemetry) {
                 Log?.Invoke("GameSir session start was already requested or gyro is active. No second handshake will be sent.");return;
             }
-            gyroRequested=true;phase="Gyro activation requested — waiting for USB to settle";
+            gyroRequested=true;phase="Gyro activation requested, waiting for USB to settle";
         }
         Log?.Invoke("GameSir session start requested. A single mode switch may briefly reconnect the receiver.");
     }

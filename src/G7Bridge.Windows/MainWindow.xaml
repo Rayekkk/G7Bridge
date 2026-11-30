@@ -33,7 +33,7 @@
                     <TextBlock Text="&#xE83F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16"
                                VerticalAlignment="Center" Margin="0,0,8,0"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                    <TextBlock x:Name="BatteryText" Text="—" FontSize="14" VerticalAlignment="Center"
+                    <TextBlock x:Name="BatteryText" Text="-" FontSize="14" VerticalAlignment="Center"
                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                 </StackPanel>
             </Border>

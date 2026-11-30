@@ -13,7 +13,7 @@ G7 InputBridge source is MIT licensed. Third-party components retain the license
 | NJsonSchema.Annotations | 11.6.1 | NuGet, MIT; used by the HidHide library |
 | usbip-win2 | 0.9.8.1 | Bundled, unmodified upstream transport inside HIDMaestro; BSD-2-Clause, see HIDMaestro third-party notices |
 | Microsoft GameInput | 4.1.315 (API v3) | [Official NuGet package](https://www.nuget.org/packages/Microsoft.GameInput/4.1.315), supplied Microsoft license and notices; setup installs the redistributable service from the bundled signed MSI only when the PC has none (upgrading a running one can hang Microsoft's MSI until Windows restarts) |
-| .NET / ServiceController | 10.0.15 (LTS) / 10.0.15 | Microsoft/.NET, MIT; self-contained runtime included in setup |
+| .NET / ServiceController | 10.0.15 (LTS) / 10.0.15 | Microsoft/.NET, MIT; self-contained runtime included in setup, its third-party notices in `licenses/dotnet-THIRD-PARTY-NOTICES.txt` |
 | Microsoft.Extensions abstractions | 8.0.0 | Microsoft/.NET, MIT; used by the HidHide library |
 | Inno Setup (build tool) | 6.7.3 | [Official release](https://github.com/jrsoftware/issrc/releases/tag/is-6_7_3), Inno Setup license |
 

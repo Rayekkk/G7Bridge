@@ -52,7 +52,7 @@ internal sealed class GameInputTransport : IControllerTransport
     {
         var items=new NativeInfo[16];Check(g7_enumerate(items,16,out uint count),"GameInput-apparaten zoeken",runtimeOperation:true);
         return items.Take((int)count).Where(d=>G7DeviceCatalog.IsSupported(d.Vendor,d.Product)).Select(d=>
-            new ControllerDevice(d.Id,$"GameSir {d.Vendor:X4}:{d.Product:X4} — {(d.Id.StartsWith("GIP:",StringComparison.Ordinal)?"direct GIP input":"Windows GameInput")}",d.Product,"GameInput",d.Key)).ToArray();
+            new ControllerDevice(d.Id,$"GameSir {d.Vendor:X4}:{d.Product:X4}, {(d.Id.StartsWith("GIP:",StringComparison.Ordinal)?"direct GIP input":"Windows GameInput")}",d.Product,"GameInput",d.Key)).ToArray();
     }
     public GameInputTransport(ControllerDevice device,Action<string> logger)
     {
@@ -70,7 +70,7 @@ internal sealed class GameInputTransport : IControllerTransport
         log($"Windows GameInput opened: {info.Vendor:X4}:{info.Product:X4}, family={info.Family}, kinds=0x{info.Kinds:X}.");
         log("Background input for controller, Guide and Share requested. The Microsoft Xbox driver remains active.");
         log("GameInput reports: "+info.Reports);
-        log("Physical USB location: "+(string.IsNullOrWhiteSpace(PhysicalKey)?"unknown — automatic mode switch refused":PhysicalKey));
+        log("Physical USB location: "+(string.IsNullOrWhiteSpace(PhysicalKey)?"unknown, automatic mode switch refused":PhysicalKey));
         log(device.Key.StartsWith("GIP:",StringComparison.Ordinal)?
             "Windows GIP: axes, and standard buttons the controller does not remap, from GamepadReading and pad reports; other buttons, triggers and gyro from device telemetry.":
             "Diagnostics: GIP headers and ordinary pad frames are reconstructed from GameInput; only raw payload is unmodified device input.");

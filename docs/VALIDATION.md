@@ -70,7 +70,7 @@ The authorized in-place upgrade from 1.0 to 1.1.0-rc.2 completed on the developm
 
 The GUI reads the owned virtual Steam Controller's HID input back from Windows and displays its buttons, sticks, triggers and three gyro rates. Device selection requires the existing bridge identity; the protocol and physical-input route are unchanged. The manual rumble button sends a bounded 400 ms pulse at one-quarter strength to the two main motors through the existing virtual-controller feedback route. Hiding/closing cancels the pulse and an explicit neutral command is attempted on completion, cancellation and failure.
 
-Offline tests cover the report decoder, stale input, signed gyro data, identity scope, rumble formatting, and neutral commands on success/cancellation/failure. English and Dutch layouts are rendered with explicitly labelled sample input. No physical rumble test or live viewer acceptance has been performed by the development assistant for this feature. Treat `1.2.0-rc.2` and later as a preview pending the user's own controller checks.
+Offline tests cover the report decoder, stale input, signed gyro data, identity scope, rumble formatting, and neutral commands on success/cancellation/failure. English and Dutch layouts are rendered with explicitly labelled sample input. No physical rumble test or live viewer acceptance had been performed for this feature at that point. Treat `1.2.0-rc.2` and later as a preview pending the user's own controller checks.
 
 ## 1.3 sign-in start, waiting and tray status
 
@@ -80,7 +80,7 @@ These observations were read-only, on the development PC with the 106B receiver:
 
 1.3 therefore opens a session only when such an `&IG_` descendant exists, and keeps its own hiding rule while waiting. With the controller present, three failed sessions release the physical controller until it disconnects. A controller that Windows' input API does not report within ten seconds counts as a failed session, as does an enumeration error.
 
-In the 100A window of 2026-09-28 18:32:53–18:33:02 (controller on, switched to 106B by the running service), Windows recorded `USB\VID_3537&PID_100A&IG_02` and its HID child. Earlier 100A `&IG_` instances were present for long periods, so they may also exist with the controller off. For that reason failures on the 100A identity never release hiding: the paired rule only lists the 106B children, so it has no effect there. The service keeps retrying, as 1.2 did.
+In the 100A window of 2026-09-28 18:32:53 to 18:33:02 (controller on, switched to 106B by the running service), Windows recorded `USB\VID_3537&PID_100A&IG_02` and its HID child. Earlier 100A `&IG_` instances were present for long periods, so they may also exist with the controller off. For that reason failures on the 100A identity never release hiding: the paired rule only lists the 106B children, so it has no effect there. The service keeps retrying, as 1.2 did.
 
 Before 1.3, the active service delivered 62.6 telemetry and 127 virtual reports per second. Without a fine-grained timer request, its intended 8 ms pad poll and 4 ms idle wait were rounded up to the default Windows tick of about 15.6 ms. 1.3 requests 1 ms resolution for the service process only during an input session. It also waits 1 ms when the queue is empty.
 
@@ -88,7 +88,7 @@ Offline tests cover receiver/child classification (including 100A interfaces tha
 
 ## Manual acceptance checklist
 
-The rc.2 trigger correction uses a user-operated partial-LT observation: physical byte 59 was 107/255 while processed byte 12, Windows input and virtual output were already at their maximum. Offline regressions reproduce that mismatch and cover all 256 physical positions for both triggers, stick preservation and stale-data release. No firmware setting was changed and the assistant did not actuate the triggers. Micro-switch-mode behavior has not been newly validated in this correction.
+The rc.2 trigger correction uses a user-operated partial-LT observation: physical byte 59 was 107/255 while processed byte 12, Windows input and virtual output were already at their maximum. Offline regressions reproduce that mismatch and cover all 256 physical positions for both triggers, stick preservation and stale-data release. No firmware setting was changed and the triggers were not actuated during this check. Micro-switch-mode behavior has not been newly validated in this correction.
 
 On a suitable test machine, with permission to install the components:
 

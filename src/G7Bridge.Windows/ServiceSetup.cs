@@ -14,7 +14,7 @@ internal static class ServiceSetup
     private static string Executable => Path.Combine(InstallDirectory, "G7InputBridge.exe");
     private static string ExpectedCommand => $"\"{Executable}\" --service";
 
-    // Inno owns files and shortcuts. Local users get only query/start/stop rights,
+    // Inno owns files and shortcuts. Local users get query, start, stop, pause and control-code rights,
     // including when another administrator supplies the installation credentials.
     internal static Task<int> ConfigureMachine() => Install("S-1-5-32-545", copyPackage:false, createShortcut:false);
 
@@ -87,10 +87,17 @@ internal static class ServiceSetup
         HIDMaestro.HMContext.InstallUsbipBackend();
         restartRequired |= !new Nefarius.Drivers.HidHide.HidHideControlService().IsOperational;
 
-        var config = File.Exists(ServiceFiles.ConfigurationPath) ? ServiceFiles.Configuration() : new ServiceConfiguration();
+        var config = new ServiceConfiguration();
+        if (File.Exists(ServiceFiles.ConfigurationPath))
+            try { config = JsonSerializer.Deserialize<ServiceConfiguration>(File.ReadAllText(ServiceFiles.ConfigurationPath)) ?? new ServiceConfiguration(); }
+            catch (JsonException ex) {
+                // A damaged file (power loss mid-write) must not block a repair install; only calibration and preferences are lost.
+                File.Move(ServiceFiles.ConfigurationPath, ServiceFiles.ConfigurationPath + ".damaged", true);
+                ServiceFiles.Log("Damaged service.json moved to service.json.damaged; defaults restored: " + ex.Message);
+            }
         config.OwnerSid = owner.Value;
         config.InputOnly = false;
-        File.WriteAllText(ServiceFiles.ConfigurationPath, JsonSerializer.Serialize(config));
+        ServiceFiles.SaveConfiguration(config);
         if (!existed)
             await Sc("create", ServiceFiles.Name, "binPath=", ExpectedCommand, "start=", "demand", "obj=", "LocalSystem", "DisplayName=", "G7 InputBridge Controller Service");
         // Other local users may query the state (no "not installed" + reinstall); only the owner starts/stops.

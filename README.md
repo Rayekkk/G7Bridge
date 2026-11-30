@@ -153,7 +153,7 @@ Recommended Steam Input gyro settings:
 | Item | Details |
 | --- | --- |
 | **App** | `C:\Program Files\G7 InputBridge` |
-| **Service** | `G7InputBridge`, runs as LocalSystem; the user who installed it may start, stop, pause it and set vibration, other local users may only query its state |
+| **Service** | `G7InputBridge`, runs as LocalSystem; local users may only query, start, stop, pause it and set vibration |
 | **Settings and logs** | `%PROGRAMDATA%\G7InputBridge` (`service.json` with the calibration, `service.log`, `status.json`); app preferences in `%LOCALAPPDATA%\G7InputBridge` |
 | **HidHide** | Hides only the controller's legacy XInput/HID devices while the bridge is active, so games do not see two controllers; the bridge removes its own rule when it stops |
 | **HIDMaestro + usbip-win2** | Creates the virtual Steam Controller |
@@ -170,7 +170,7 @@ The bridge never flashes firmware and never changes button mappings. It writes o
 | **Waiting for the G7 Pro** | Turn the controller on, keep the receiver or cable plugged in, close Nexus |
 | **Close GameSir Nexus…** | Exit Nexus completely, including its tray icon |
 | **More than one GameSir receiver or cabled controller…** | Unplug the one you do not use |
-| The status asks you to start Steam | Start Steam; the virtual controller is ready |
+| **Ready, start Steam** | Start Steam; the virtual controller is ready |
 | **The bridge could not connect three times…** | Turn the controller off and on to retry; the physical controller works normally meanwhile |
 | **The controller drivers are not ready…** | Restart Windows; if it persists, use **Settings → Save diagnostics** |
 | **The physical controller is still hidden…** | Turn the bridge on once and off again |
@@ -236,4 +236,4 @@ Component licences are listed in [DEPENDENCIES.md](DEPENDENCIES.md), and the Gam
 
 MIT - see [LICENSE](LICENSE), which keeps the copyright of both G7 InputBridge (Rayekkk) and G7 Bridge (link007113). Bundled components keep their own licences.
 
-Not affiliated with or endorsed by GameSir, Valve, Microsoft or Nefarius.
+GameSir, Steam, Steam Controller, Xbox and Windows are trademarks of their respective owners. Not affiliated with or endorsed by GameSir, Valve, Microsoft or Nefarius.

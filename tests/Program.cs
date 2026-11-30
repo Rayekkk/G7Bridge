@@ -150,11 +150,11 @@ var tests = new (string Name, Action Body)[] {
         Equal(TrayKind.Attention,TrayView.From(true,true,false,"output",null,false).Kind);
         var active=TrayView.From(true,true,true,"",64,false);
         Equal(TrayKind.Active,active.Kind);Equal((byte?)64,active.Battery);
-        Equal("G7 InputBridge — active · battery 64%",active.Tooltip);
-        Equal("G7 InputBridge — active · charging 64%",TrayView.From(true,true,true,"",64,true).Tooltip);
-        Equal("G7 InputBridge — waiting for the controller",TrayView.From(true,true,false,"",null,false).Tooltip);
-        Equal("G7 InputBridge — off",TrayView.From(false,false,false,"",null,false).Tooltip);
-        Equal("G7 InputBridge — attention needed",TrayView.From(true,true,false,"driver",null,false).Tooltip);
+        Equal("G7 InputBridge: active · battery 64%",active.Tooltip);
+        Equal("G7 InputBridge: active · charging 64%",TrayView.From(true,true,true,"",64,true).Tooltip);
+        Equal("G7 InputBridge: waiting for the controller",TrayView.From(true,true,false,"",null,false).Tooltip);
+        Equal("G7 InputBridge: off",TrayView.From(false,false,false,"",null,false).Tooltip);
+        Equal("G7 InputBridge: attention needed",TrayView.From(true,true,false,"driver",null,false).Tooltip);
         True(TrayView.From(true,true,true,"",100,true).Tooltip.Length<=127);
     }),
     ("Captured partial LT uses its physical position instead of the saturated processed field",()=>{
@@ -613,7 +613,7 @@ var tests = new (string Name, Action Body)[] {
     }),
     ("A paused bridge shows its own tray state", () => {
         var paused=TrayView.From(true,true,false,"",80,false,paused:true);
-        Equal(TrayKind.Paused,paused.Kind);Equal("G7 InputBridge — paused",paused.Tooltip);
+        Equal(TrayKind.Paused,paused.Kind);Equal("G7 InputBridge: paused",paused.Tooltip);
         Equal(TrayKind.Off,TrayView.From(false,false,false,"",null,false,paused:true).Kind);
     }),
     ("Polish follows the Windows display language and falls back to English", () => {

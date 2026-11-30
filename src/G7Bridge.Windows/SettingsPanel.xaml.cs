@@ -254,7 +254,7 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
             string installer=await Updater.DownloadAsync(release,progress,cancel.Token);
             UpdateStatus.Text=L.Text("Starting the installer…","Installer starten…");
             main.InstallAndExit(installer);
-        } catch(Exception ex) when(ex is System.Net.Http.HttpRequestException or OperationCanceledException or IOException or InvalidDataException or Win32Exception) {
+        } catch(Exception ex) when(ex is System.Net.Http.HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException or InvalidDataException or Win32Exception) {
             UpdateStatus.Text=L.Text("The update failed: ","De update is mislukt: ")+ex.Message;
             Install.IsEnabled=CheckNow.IsEnabled=true;
         } finally {busy=false;}

@@ -74,14 +74,16 @@ internal sealed class PhysicalHideLease : IDisposable
     {
         WriteAtomic(PairingPath,JsonSerializer.Serialize(new Pairing{Root=instance,Location=location,Instances=ownership.Instances}));
     }
-    internal static PhysicalHideLease? BeforeConnection(string location)
+    // A session root must match the pairing exactly (the dock and the cabled controller can share one USB port);
+    // a 100A receiver keeps its pre-hiding so the session identity's children appear already hidden.
+    internal static PhysicalHideLease? BeforeConnection(string location,string root)
     {
         if(!File.Exists(PairingPath))return null;
         Pairing? pair;
         // A damaged pairing file only costs a fresh first pairing; it must not block every connection.
         try {pair=JsonSerializer.Deserialize<Pairing>(File.ReadAllText(PairingPath));}
         catch(JsonException ex) {ServiceFiles.Log("Damaged controller pairing discarded: "+ex.Message);File.Delete(PairingPath);return null;}
-        if(pair is null || pair.Location!=location || !PhysicalHidePolicy.IsSelectedModel(pair.Root))return null;
+        if(pair is null || pair.Location!=location || (ReceiverPresence.IsSessionRoot(root) && !string.Equals(pair.Root,root,StringComparison.OrdinalIgnoreCase)) || !PhysicalHidePolicy.IsSelectedModel(pair.Root))return null;
         var inputs=pair.Instances.Where(id=>!string.Equals(id,pair.Root,StringComparison.OrdinalIgnoreCase)).ToArray();
         if(inputs.Length is <1 or >16)throw new IOException("Invalid stored controller pairing.");
         return new(pair.Root,inputs);

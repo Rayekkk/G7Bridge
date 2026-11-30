@@ -7,11 +7,9 @@
 #define AppName "G7 InputBridge"
 #define AppExe "G7InputBridge.exe"
 #define AppMutexName "Local\G7InputBridge"
-; Earlier identities this installer replaces: the upstream "G7 Bridge" and "G7 GyroLink".
+; Earlier identity this installer replaces: the upstream "G7 Bridge".
 #define BridgeAppId "{EE3C8A87-8DA9-4A19-8382-716F559B6587}_is1"
 #define BridgeMutex "Local\Grimm.G7Bridge"
-#define GyroLinkAppId "{2A7E4F6F-CFB1-4497-AA34-E41BBD362FC1}_is1"
-#define GyroLinkMutex "Local\G7GyroLink"
 
 [Setup]
 AppId={{32C4B260-3664-4A79-B827-1E41DDFD5652}
@@ -168,8 +166,6 @@ begin
   end;
   if Prepared then Exit;
   Result := RemoveLegacy('{#BridgeAppId}', '{#BridgeMutex}', 'G7 Bridge');
-  if Result <> '' then Exit;
-  Result := RemoveLegacy('{#GyroLinkAppId}', '{#GyroLinkMutex}', 'G7 GyroLink');
   if Result <> '' then Exit;
   WizardForm.StatusLabel.Caption := CustomMessage('Preparing');
   // Run the new helper before overwriting an older installation. The same files

@@ -7,7 +7,7 @@ try {
     & (Join-Path $projectRoot 'BuildNative.ps1') -RunUnitTests:$RunUnitTests
     if ($RunUnitTests) {
         dotnet run --project tests/G7Bridge.Tests.csproj -c Release
-        if ($LASTEXITCODE -ne 0) { throw 'Unittests mislukt.' }
+        if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed.' }
         # Compile the explicitly invoked HID validation tool, without starting it.
         dotnet build tools/G7Bridge.Validation/G7Bridge.Validation.csproj -c Release
         if ($LASTEXITCODE -ne 0) { throw 'HID validation tool compilation failed.' }
@@ -19,7 +19,7 @@ try {
     if ($packagePath -ne (Join-Path $artifactRoot 'package')) { throw 'Unexpected package path.' }
     if (Test-Path -LiteralPath $packagePath) { Remove-Item -LiteralPath $packagePath -Recurse -Force }
     dotnet publish src/G7Bridge.Windows/G7Bridge.Windows.csproj -c Release -r win-x64 --self-contained true -o $outputDirectory
-    if ($LASTEXITCODE -ne 0) { throw 'Publiceren mislukt.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Publishing failed.' }
     Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md'),(Join-Path $projectRoot 'DEPENDENCIES.md'),(Join-Path $projectRoot 'LICENSE'),(Join-Path $projectRoot 'NOTICE.md') -Destination $outputDirectory
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs') -Destination $outputDirectory -Recurse -Force
     foreach ($directory in @('drivers','licenses')) {

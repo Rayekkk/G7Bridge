@@ -246,7 +246,7 @@ internal sealed class ControllerService : ServiceBase
                     // Dock <-> cable switch: a lease taken for the other root would fail the new session.
                     else if(hiding is not null && receivers.Length==1 && ReceiverPresence.IsSessionRoot(receivers[0].InstanceId) &&
                         !string.Equals(hiding.Root,receivers[0].InstanceId,StringComparison.OrdinalIgnoreCase))ReleaseHiding();
-                    if(gate.HoldHiding && !paused && receivers.Length==1 && !config.InputOnly)hiding??=PhysicalHideLease.BeforeConnection(receivers[0].Location);
+                    if(gate.HoldHiding && !paused && receivers.Length==1 && !config.InputOnly)hiding??=PhysicalHideLease.BeforeConnection(receivers[0].Location,receivers[0].InstanceId);
                     if(action!=GateAction.Start) {
                         state.Attention=gate.Released?"connection":"";
                         state.Phase=gate.Released?"Connection failed three times; the physical controller works normally until it reconnects":"Waiting for the GameSir G7 Pro";
@@ -303,11 +303,11 @@ internal sealed class ControllerService : ServiceBase
                                     // Pass-through: no virtual controller and no hiding, so games see the physical pad.
                                     if(s.SteamActive)session.StopSteam();
                                     if(hiding is not null){ReleaseHiding();state.HiddenInstance="";}
-                                    state.Attention="";state.Phase="Paused — the physical controller is available to games";
+                                    state.Attention="";state.Phase="Paused, the physical controller is available to games";
                                     nextOutputAttempt=0;
                                 } else if(s.Input.HasTelemetry) {
                                     if(config.InputOnly)state.Phase="Background input active (service probe)";
-                                    else if(s.SteamActive)state.Phase="Active — GameSir to Steam Controller";
+                                    else if(s.SteamActive)state.Phase="Active, GameSir to Steam Controller";
                                     else if(started.ElapsedMilliseconds>=nextOutputAttempt) {
                                         nextOutputAttempt=started.ElapsedMilliseconds+15000;
                                         state.Phase="Connecting virtual Steam Controller";ServiceFiles.Publish(state);
